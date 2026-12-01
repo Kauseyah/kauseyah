@@ -170,7 +170,7 @@ CREATE POLICY "Admins have full access to rate limits"
 
 -- 7. ATOMIC RECIPIENT CLAIMING FUNCTION FOR CONCURRENT BATCH WORKERS
 -- Employs SELECT ... FOR UPDATE SKIP LOCKED to guarantee no duplicate sends across parallel workers.
--- Hardened with database-level admin and service-role authorization check.
+-- Hardened with null-safe database-level authorization and strict parameter bounds validation.
 CREATE OR REPLACE FUNCTION public.claim_campaign_recipients(
   p_campaign_id UUID,
   p_batch_size INT DEFAULT 15,
@@ -189,12 +189,23 @@ SECURITY DEFINER
 SET search_path = public, extensions, pg_temp
 AS $$
 BEGIN
-  -- Database-level authorization gate: service_role or admin user role required
-  IF auth.role() <> 'service_role' AND NOT EXISTS (
+  -- Database-level authorization gate: service_role or admin user role required (null-safe)
+  IF (auth.role() IS DISTINCT FROM 'service_role') AND NOT EXISTS (
     SELECT 1 FROM public.user_roles WHERE user_id = auth.uid() AND role = 'admin'
   ) THEN
     RAISE EXCEPTION 'Unauthorized: newsletter admin or service role privileges required'
       USING ERRCODE = 'insufficient_privilege';
+  END IF;
+
+  -- Validate parameter bounds strictly
+  IF p_batch_size IS NULL OR p_batch_size < 1 OR p_batch_size > 100 THEN
+    RAISE EXCEPTION 'Invalid p_batch_size: must be an integer between 1 and 100'
+      USING ERRCODE = 'invalid_parameter_value';
+  END IF;
+
+  IF p_timeout_seconds IS NULL OR p_timeout_seconds < 30 OR p_timeout_seconds > 3600 THEN
+    RAISE EXCEPTION 'Invalid p_timeout_seconds: must be an integer between 30 and 3600'
+      USING ERRCODE = 'invalid_parameter_value';
   END IF;
 
   RETURN QUERY
@@ -205,7 +216,7 @@ BEGIN
       AND (
         l.status = 'pending'
         OR (l.status = 'failed' AND l.attempt_count < 3)
-        OR (l.status = 'processing' AND l.updated_at < (now() - (p_timeout_seconds || ' seconds')::INTERVAL))
+        OR (l.status = 'processing' AND l.updated_at < (now() - make_interval(secs => p_timeout_seconds)))
       )
     ORDER BY l.attempt_count ASC, l.created_at ASC
     LIMIT p_batch_size
@@ -240,6 +251,7 @@ GRANT EXECUTE ON FUNCTION public.claim_campaign_recipients(UUID, INT, INT) TO se
 -- 8. ATOMIC RATE LIMITING FUNCTION (PERSISTENT & CONCURRENCY SAFE)
 -- Prevents read-then-write race conditions and initial-row insertion races across serverless instances.
 -- Uses atomic ON CONFLICT DO NOTHING followed by row-level locking (FOR UPDATE) to guarantee serialized increments.
+-- Hardened with fail-closed invalid IP rejection, bounds validation, and least-privilege service-role grants.
 CREATE OR REPLACE FUNCTION public.check_and_record_newsletter_rate_limit(
   p_ip_hash TEXT,
   p_max_attempts INT DEFAULT 5,
@@ -258,10 +270,27 @@ AS $$
 DECLARE
   v_row public.newsletter_rate_limits%ROWTYPE;
   v_now TIMESTAMPTZ := now();
-  v_window_interval INTERVAL := (p_window_minutes || ' minutes')::INTERVAL;
+  v_window_interval INTERVAL;
 BEGIN
-  IF p_ip_hash IS NULL OR p_ip_hash = '' OR p_ip_hash = 'unknown' THEN
-    RETURN QUERY SELECT true, 0, NULL::TIMESTAMPTZ, 'unknown_ip'::TEXT;
+  -- Validate parameter bounds strictly
+  IF p_max_attempts IS NULL OR p_max_attempts < 1 OR p_max_attempts > 100 THEN
+    RAISE EXCEPTION 'Invalid p_max_attempts: must be an integer between 1 and 100'
+      USING ERRCODE = 'invalid_parameter_value';
+  END IF;
+
+  IF p_window_minutes IS NULL OR p_window_minutes < 1 OR p_window_minutes > 1440 THEN
+    RAISE EXCEPTION 'Invalid p_window_minutes: must be an integer between 1 and 1440'
+      USING ERRCODE = 'invalid_parameter_value';
+  END IF;
+
+  -- Safe interval construction
+  v_window_interval := make_interval(mins => p_window_minutes);
+
+  -- Fail closed on missing, empty, whitespace-only, or 'unknown' IP hashes
+  IF p_ip_hash IS NULL
+     OR TRIM(p_ip_hash) = ''
+     OR LOWER(TRIM(p_ip_hash)) = 'unknown' THEN
+    RETURN QUERY SELECT false, 0, NULL::TIMESTAMPTZ, 'invalid_ip_hash'::TEXT;
     RETURN;
   END IF;
 
@@ -314,8 +343,8 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.check_and_record_newsletter_rate_limit(TEXT, INT, INT) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.check_and_record_newsletter_rate_limit(TEXT, INT, INT) TO anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.check_and_record_newsletter_rate_limit(TEXT, INT, INT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.check_and_record_newsletter_rate_limit(TEXT, INT, INT) TO service_role;
 
 -- 9. ATOMIC CAMPAIGN STATUS RECONCILIATION FUNCTION
 -- Prevents race conditions and guarantees accurate counts and status transitions.
@@ -338,6 +367,7 @@ AS $$
 DECLARE
   v_sent INT;
   v_failed INT;
+  v_bounced INT;
   v_pending INT;
   v_processing INT;
   v_total INT;
@@ -345,7 +375,8 @@ DECLARE
   v_is_done BOOLEAN;
   v_camp public.newsletter_campaigns%ROWTYPE;
 BEGIN
-  IF auth.role() <> 'service_role' AND NOT EXISTS (
+  -- Database-level authorization gate: service_role or admin user role required (null-safe)
+  IF (auth.role() IS DISTINCT FROM 'service_role') AND NOT EXISTS (
     SELECT 1 FROM public.user_roles WHERE user_id = auth.uid() AND role = 'admin'
   ) THEN
     RAISE EXCEPTION 'Unauthorized: newsletter admin or service role privileges required'
@@ -364,17 +395,18 @@ BEGIN
   SELECT
     COALESCE(COUNT(*) FILTER (WHERE l.status = 'sent'), 0),
     COALESCE(COUNT(*) FILTER (WHERE l.status = 'failed'), 0),
+    COALESCE(COUNT(*) FILTER (WHERE l.status = 'bounced'), 0),
     COALESCE(COUNT(*) FILTER (WHERE l.status = 'pending'), 0),
     COALESCE(COUNT(*) FILTER (WHERE l.status = 'processing'), 0),
     COALESCE(COUNT(*), 0)
-  INTO v_sent, v_failed, v_pending, v_processing, v_total
+  INTO v_sent, v_failed, v_bounced, v_pending, v_processing, v_total
   FROM public.newsletter_campaign_logs l
   WHERE l.campaign_id = p_campaign_id;
 
   v_is_done := (v_pending = 0 AND v_processing = 0);
 
   IF v_is_done THEN
-    IF v_failed > 0 THEN
+    IF (v_failed + v_bounced) > 0 THEN
       v_new_status := 'partially_failed';
     ELSE
       v_new_status := 'sent';
@@ -384,7 +416,7 @@ BEGIN
     SET
       status = v_new_status,
       sent_count = v_sent,
-      failed_count = v_failed,
+      failed_count = v_failed + v_bounced,
       recipient_count = v_total,
       sent_at = COALESCE(sent_at, now()),
       completed_at = now(),
@@ -396,7 +428,7 @@ BEGIN
     SET
       status = 'sending',
       sent_count = v_sent,
-      failed_count = v_failed,
+      failed_count = v_failed + v_bounced,
       recipient_count = v_total,
       updated_at = now()
     WHERE id = p_campaign_id;
@@ -406,7 +438,7 @@ BEGIN
     p_campaign_id,
     v_new_status,
     v_sent,
-    v_failed,
+    (v_failed + v_bounced),
     v_pending,
     v_processing,
     v_is_done;

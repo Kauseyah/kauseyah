@@ -4,6 +4,28 @@ import { useState, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Play, Pause, ArrowRight, Video, Sparkles } from "lucide-react";
+import { SOCIAL_LINKS } from "@/constants";
+
+function InstagramIcon({ size = 16, className = "" }: { size?: number; className?: string }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
+      <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+      <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+    </svg>
+  );
+}
 
 export interface ArtisanReel {
   id: string;
@@ -234,6 +256,35 @@ export default function BehindTheLoom({ reels = DEFAULT_REELS }: BehindTheLoomPr
             {reels.map((reel) => (
               <ReelCard key={reel.id} reel={reel} />
             ))}
+          </div>
+
+          {/* ── Follow Us On Our Journey CTA ── */}
+          <div className="mt-10 sm:mt-12 pt-8 border-t border-[#1A1412]/6 flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-6 bg-white/70 backdrop-blur-sm rounded-2xl p-5 sm:p-7 border border-[#1A1412]/8">
+            <div className="flex items-center gap-3.5 text-center sm:text-left">
+              <div className="w-10 h-10 rounded-full bg-[#851A36]/10 text-[#851A36] flex items-center justify-center flex-shrink-0">
+                <InstagramIcon size={20} />
+              </div>
+              <div>
+                <h4 className="font-display text-lg sm:text-xl text-[#1A1412] font-semibold leading-snug">
+                  Follow us on our journey
+                </h4>
+                <p className="font-body text-xs sm:text-[13px] text-[#665D59] font-light">
+                  Discover more stories, traditions, artisans and moments behind every creation.
+                </p>
+              </div>
+            </div>
+
+            <a
+              href={SOCIAL_LINKS.instagram}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Follow Kauseyah on Instagram (opens in a new tab)"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#1A1412] text-white hover:bg-[#D95D1E] transition-colors duration-300 font-body text-xs sm:text-[13px] font-semibold tracking-wide whitespace-nowrap shadow-sm hover:shadow group cursor-pointer"
+            >
+              <InstagramIcon size={15} className="group-hover:scale-110 transition-transform duration-300" />
+              <span>Follow us on Instagram</span>
+              <ArrowRight size={13} className="group-hover:translate-x-0.5 transition-transform duration-300 text-[#D4A359]" />
+            </a>
           </div>
         </div>
 

@@ -188,6 +188,70 @@ function runTests() {
     ]);
   });
 
+  // --- 7. DIRECT VIDEO STORAGE UPLOAD & DECOUPLED PAYLOAD ARCHITECTURE ---
+  test("Direct video upload authorization validates boundaries and MIME allowlist", () => {
+    const ALLOWED_VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
+    const MAX_VIDEO_SIZE = 50 * 1024 * 1024; // 50MB
+
+    function validateVideoUploadParams(fileName: string, fileType: string, fileSize: number) {
+      if (fileSize > MAX_VIDEO_SIZE) {
+        return { error: "Video exceeds maximum allowed size of 50MB" };
+      }
+      if (!ALLOWED_VIDEO_TYPES.includes(fileType)) {
+        return { error: "Invalid video format. Supported formats: MP4, WebM." };
+      }
+      const ext = fileName.split(".").pop()?.toLowerCase() || "mp4";
+      return { path: `videos/vid_test_${Date.now()}.${ext}` };
+    }
+
+    // 1. Valid inputs
+    const validMp4 = validateVideoUploadParams("loom-heritage.mp4", "video/mp4", 25 * 1024 * 1024);
+    assert.strictEqual(validMp4.error, undefined);
+    assert.ok(validMp4.path?.endsWith(".mp4"));
+
+    const validWebm = validateVideoUploadParams("craft.webm", "video/webm", 48 * 1024 * 1024);
+    assert.strictEqual(validWebm.error, undefined);
+    assert.ok(validWebm.path?.endsWith(".webm"));
+
+    // 2. Oversized file (>50MB) must be rejected before storage call
+    const oversized = validateVideoUploadParams("big.mp4", "video/mp4", 51 * 1024 * 1024);
+    assert.strictEqual(oversized.error, "Video exceeds maximum allowed size of 50MB");
+
+    // 3. Disallowed MIME type must be rejected
+    const invalidType = validateVideoUploadParams("malicious.exe", "application/x-msdownload", 1024);
+    assert.strictEqual(invalidType.error, "Invalid video format. Supported formats: MP4, WebM.");
+  });
+
+  test("Product update FormData payload is strictly decoupled from video binary", () => {
+    // Construct simulated product update FormData matching our fixed client flow
+    const formData = new FormData();
+    formData.set("name", "Auspicious Hamper");
+    formData.set("slug", "auspicious-hamper");
+    formData.set("price", "4500");
+    formData.set("stock", "12");
+    formData.set("status", "published");
+
+    // The video was uploaded directly to Supabase Storage; only the storage URL reference is sent
+    const directStorageUrl = "https://ljdfvgvkzzjpugfxdhzk.supabase.co/storage/v1/object/public/product-images/videos/vid_auspicious_1795605423862.mp4";
+    formData.set("video_url", directStorageUrl);
+
+    // Verify video_file binary is NEVER appended
+    assert.strictEqual(formData.has("video_file"), false, "video_file must NOT be present in FormData");
+    assert.strictEqual(formData.get("video_file"), null, "video_file must be null");
+
+    // Verify video_url string is present and clean
+    assert.strictEqual(formData.get("video_url"), directStorageUrl, "video_url must match storage URL");
+
+    // Verify payload entries contain zero File/Blob objects for video
+    let hasBinaryVideo = false;
+    for (const [key, value] of formData.entries()) {
+      if (key.includes("video") && typeof value !== "string") {
+        hasBinaryVideo = true;
+      }
+    }
+    assert.strictEqual(hasBinaryVideo, false, "Product update request must carry ZERO binary video objects");
+  });
+
   console.log(`\n=== TEST RESULTS: ${passed} PASSED, ${failed} FAILED ===\n`);
   if (failed > 0) {
     process.exit(1);

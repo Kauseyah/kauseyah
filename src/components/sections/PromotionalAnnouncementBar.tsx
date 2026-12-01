@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
-import { Pause, Play, X, ExternalLink } from "lucide-react";
+import { Pause, Play, X, ExternalLink, ChevronLeft, ChevronRight } from "lucide-react";
 import { AnnouncementBarItem, getEligibleAnnouncements } from "@/app/actions/campaign-actions";
 
 export interface AnnouncementNotice {
@@ -34,7 +34,8 @@ const DEFAULT_NOTICES: AnnouncementNotice[] = [
   },
 ];
 
-const CYCLE_DURATION_MS = 10000;
+// Steady, relaxed 14-second interval gives plenty of time to read and click
+const CYCLE_DURATION_MS = 14000;
 const RADIUS = 9;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 const DISMISSED_STORAGE_KEY = "kauseyah_dismissed_announcements";
@@ -83,7 +84,7 @@ export default function PromotionalAnnouncementBar({ initialAnnouncements }: Pro
   const hasDynamic = announcements.length > 0;
   const itemCount = hasDynamic ? announcements.length : DEFAULT_NOTICES.length;
 
-  // Solid, reliable 10-second rotation interval
+  // Solid, reliable 14-second rotation interval; completely pauses when hovered or stopped
   useEffect(() => {
     if (!isPlaying || isHovered || itemCount <= 1) {
       return;
@@ -119,6 +120,16 @@ export default function PromotionalAnnouncementBar({ initialAnnouncements }: Pro
     setIsPlaying((prev) => !prev);
   };
 
+  const handlePrev = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    setCurrentIndex((prev) => (prev - 1 + itemCount) % itemCount);
+  };
+
+  const handleNext = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    setCurrentIndex((prev) => (prev + 1) % itemCount);
+  };
+
   const currentDynamic = hasDynamic ? announcements[currentIndex % announcements.length] : null;
   const currentDefault = !hasDynamic ? DEFAULT_NOTICES[currentIndex % DEFAULT_NOTICES.length] : null;
 
@@ -140,55 +151,83 @@ export default function PromotionalAnnouncementBar({ initialAnnouncements }: Pro
       }}
     >
       <div className="max-w-[1500px] mx-auto flex items-center justify-between px-3 sm:px-6 py-1.5 sm:py-2 text-xs sm:text-[13px]">
-        {/* Left: Pause/Play with animated countdown indicator */}
-        <div className="flex-shrink-0 flex items-center pr-2">
+        {/* Left: Pause/Play with animated countdown indicator + Prev/Next controls */}
+        <div className="flex-shrink-0 flex items-center gap-1.5 pr-2">
           {itemCount > 1 ? (
-            <button
-              type="button"
-              onClick={togglePlay}
-              aria-label={isPlaying ? "Pause announcement rotation" : "Play announcement rotation"}
-              title={isPlaying ? "Pause" : "Play"}
-              className="relative w-6 h-6 rounded-full flex items-center justify-center transition-all cursor-pointer focus:outline-none focus:ring-1 focus:ring-white/60 hover:opacity-90"
-              style={{ color: textColor }}
-            >
-              {/* Background ring */}
-              <svg
-                className="absolute inset-0 w-full h-full -rotate-90 pointer-events-none"
-                viewBox="0 0 24 24"
+            <>
+              <button
+                type="button"
+                onClick={togglePlay}
+                aria-label={isPlaying ? "Pause announcement rotation" : "Play announcement rotation"}
+                title={isPlaying ? "Pause rotation" : "Resume rotation"}
+                className="relative w-6 h-6 rounded-full flex items-center justify-center transition-all cursor-pointer focus:outline-none focus:ring-1 focus:ring-white/60 hover:opacity-90"
+                style={{ color: textColor }}
               >
-                <circle
-                  cx="12"
-                  cy="12"
-                  r={RADIUS}
-                  fill="none"
-                  stroke="rgba(255, 255, 255, 0.3)"
-                  strokeWidth="1.75"
-                />
-                {/* CSS-animated countdown circle when playing and not hovered */}
-                <circle
-                  key={`${currentIndex}-${isPlaying}-${isHovered}`}
-                  cx="12"
-                  cy="12"
-                  r={RADIUS}
-                  fill="none"
-                  stroke="#FFFFFF"
-                  strokeWidth="1.75"
-                  strokeLinecap="round"
-                  strokeDasharray={CIRCUMFERENCE}
-                  style={{
-                    strokeDashoffset: isPlaying && !isHovered ? CIRCUMFERENCE : 0,
-                    transition: isPlaying && !isHovered ? `stroke-dashoffset ${CYCLE_DURATION_MS}ms linear` : "none",
-                  }}
-                />
-              </svg>
+                {/* Background ring */}
+                <svg
+                  className="absolute inset-0 w-full h-full -rotate-90 pointer-events-none"
+                  viewBox="0 0 24 24"
+                >
+                  <circle
+                    cx="12"
+                    cy="12"
+                    r={RADIUS}
+                    fill="none"
+                    stroke="rgba(255, 255, 255, 0.3)"
+                    strokeWidth="1.75"
+                  />
+                  {/* Framer-motion countdown circle when playing and not hovered */}
+                  <motion.circle
+                    key={`${currentIndex}-${isPlaying}-${isHovered}`}
+                    cx="12"
+                    cy="12"
+                    r={RADIUS}
+                    fill="none"
+                    stroke="#FFFFFF"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    strokeDasharray={CIRCUMFERENCE}
+                    initial={{ strokeDashoffset: CIRCUMFERENCE }}
+                    animate={{
+                      strokeDashoffset: isPlaying && !isHovered ? 0 : CIRCUMFERENCE,
+                    }}
+                    transition={{
+                      duration: isPlaying && !isHovered ? CYCLE_DURATION_MS / 1000 : 0,
+                      ease: "linear",
+                    }}
+                  />
+                </svg>
 
-              {/* Play/Pause Icon */}
-              {isPlaying && !isHovered ? (
-                <Pause size={9} style={{ fill: "#FFFFFF", color: "#FFFFFF" }} strokeWidth={0} />
-              ) : (
-                <Play size={9} style={{ fill: "#FFFFFF", color: "#FFFFFF" }} className="translate-x-[0.5px]" strokeWidth={0} />
-              )}
-            </button>
+                {/* Play/Pause Icon */}
+                {isPlaying ? (
+                  <Pause size={9} style={{ fill: "#FFFFFF", color: "#FFFFFF" }} strokeWidth={0} />
+                ) : (
+                  <Play size={9} style={{ fill: "#FFFFFF", color: "#FFFFFF" }} className="translate-x-[0.5px]" strokeWidth={0} />
+                )}
+              </button>
+
+              {/* Prev button */}
+              <button
+                type="button"
+                onClick={handlePrev}
+                aria-label="Previous announcement"
+                title="Previous announcement"
+                className="w-5 h-5 flex items-center justify-center rounded hover:bg-white/10 transition-colors text-white/80 hover:text-white cursor-pointer focus:outline-none"
+              >
+                <ChevronLeft size={13} strokeWidth={2.2} />
+              </button>
+
+              {/* Next button */}
+              <button
+                type="button"
+                onClick={handleNext}
+                aria-label="Next announcement"
+                title="Next announcement"
+                className="w-5 h-5 flex items-center justify-center rounded hover:bg-white/10 transition-colors text-white/80 hover:text-white cursor-pointer focus:outline-none"
+              >
+                <ChevronRight size={13} strokeWidth={2.2} />
+              </button>
+            </>
           ) : (
             <div className="w-6 h-6" aria-hidden="true" />
           )}

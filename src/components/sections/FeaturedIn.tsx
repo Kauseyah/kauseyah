@@ -1,8 +1,16 @@
 "use client";
 
+import { useState, useEffect, useCallback } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight, Award, ExternalLink, Sparkles, Newspaper } from "lucide-react";
+import { ArrowUpRight, Award, ExternalLink, Sparkles, Newspaper, ChevronLeft, ChevronRight, X, ZoomIn } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+
+export interface RecognitionPhoto {
+  url: string;
+  caption: string;
+  title: string;
+}
 
 export interface EditorialArticle {
   id: string;
@@ -34,6 +42,7 @@ export interface NationalRecognitionAward {
   }[];
   description: string;
   image: string;
+  galleryImages?: RecognitionPhoto[];
 }
 
 export interface BrandFeature {
@@ -70,6 +79,23 @@ const DEFAULT_AWARD: NationalRecognitionAward = {
   description:
     "Presented at Bharat Mandapam, New Delhi, in formal recognition of Kauseyah's dedicated grassroots initiative in reviving Chhattisgarh's indigenous Kosa silk, empowering rural women master weavers, and preserving traditional pit-loom weaving heritage.",
   image: "/images/winner.jpeg",
+  galleryImages: [
+    {
+      url: "/images/winner.jpeg",
+      title: "Award Presentation at Bharat Mandapam",
+      caption: "Smt. Smriti Zubin Irani presenting the Certificate of Excellence to Kauseyah Founder Shweta Rao",
+    },
+    {
+      url: "/images/achivements/award2.png",
+      title: "Certificate of Excellence Trophy",
+      caption: "Formal memento recognizing tribal craft revival and women artisan empowerment",
+    },
+    {
+      url: "/images/achivements/award1.png",
+      title: "Ministerial Social Recognition",
+      caption: "Official feature on Smt. Smriti Irani's verified social channels celebrating grassroots enterprise",
+    },
+  ],
 };
 
 const DEFAULT_ARTICLES: EditorialArticle[] = [
@@ -137,6 +163,35 @@ export default function FeaturedIn({
   articles = DEFAULT_ARTICLES,
   brandFeatures = DEFAULT_BRAND_FEATURES,
 }: FeaturedInProps) {
+  const galleryList = award.galleryImages && award.galleryImages.length > 0
+    ? award.galleryImages
+    : [{ url: award.image, title: award.awardTitle, caption: award.initiative }];
+
+  const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+
+  const activePhoto = galleryList[activePhotoIndex] || galleryList[0];
+
+  const handlePrev = useCallback(() => {
+    setActivePhotoIndex((prev) => (prev > 0 ? prev - 1 : galleryList.length - 1));
+  }, [galleryList.length]);
+
+  const handleNext = useCallback(() => {
+    setActivePhotoIndex((prev) => (prev < galleryList.length - 1 ? prev + 1 : 0));
+  }, [galleryList.length]);
+
+  // Keyboard navigation for Lightbox
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setLightboxOpen(false);
+      if (e.key === "ArrowLeft") handlePrev();
+      if (e.key === "ArrowRight") handleNext();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [lightboxOpen, handlePrev, handleNext]);
+
   return (
     <div className="w-full bg-[#FFF9F4] text-[#1A1412]">
 
@@ -170,28 +225,78 @@ export default function FeaturedIn({
           {/* Award Editorial Feature Layout */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center max-w-6xl mx-auto">
 
-            {/* Real Award Photograph with Verified Frame */}
-            <div className="lg:col-span-7 relative">
-              <div className="relative aspect-[4/3] rounded-2xl sm:rounded-3xl overflow-hidden border-4 border-white shadow-xl bg-[#1A1412]">
+            {/* Real Award Photograph with Verified Frame + Multi-Image Thumbnails */}
+            <div className="lg:col-span-7 flex flex-col space-y-4">
+              {/* Featured Large Photograph */}
+              <div
+                onClick={() => setLightboxOpen(true)}
+                className="group relative aspect-[4/3] rounded-2xl sm:rounded-3xl overflow-hidden border-4 border-white shadow-xl bg-[#1A1412] cursor-zoom-in"
+              >
                 <Image
-                  src={award.image}
-                  alt="Kauseyah Founder receiving the Certificate of Excellence at Bharat Mandapam, New Delhi"
+                  src={activePhoto.url}
+                  alt={activePhoto.caption || "National Recognition photograph"}
                   fill
                   sizes="(max-width: 1024px) 100vw, 60vw"
-                  className="object-cover object-top"
+                  className="object-cover object-top transition-transform duration-700 group-hover:scale-105"
                   priority={false}
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent pointer-events-none" />
 
-                <div className="absolute bottom-4 left-4 right-4 sm:bottom-6 sm:left-6 text-white">
-                  <span className="inline-block px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-[10px] sm:text-xs font-semibold uppercase tracking-wider mb-1 border border-white/30">
-                    Official Presentation · {award.date}
+                {/* Top-Right Lightbox Badge */}
+                <div className="absolute top-4 right-4 flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/50 backdrop-blur-md text-white text-[10px] font-semibold tracking-wider uppercase border border-white/20 group-hover:bg-[#D95D1E] transition-colors">
+                  <ZoomIn size={12} />
+                  <span>View HD Gallery</span>
+                </div>
+
+                {/* Bottom Overlay Info */}
+                <div className="absolute bottom-4 left-4 right-4 sm:bottom-6 sm:left-6 text-white pointer-events-none">
+                  <span className="inline-block px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-[10px] sm:text-xs font-semibold uppercase tracking-wider mb-1.5 border border-white/30">
+                    {activePhoto.title} · {award.date}
                   </span>
-                  <p className="font-display text-base sm:text-xl font-light italic">
-                    Bharat Mandapam, Pragati Maidan, New Delhi
+                  <p className="font-display text-sm sm:text-base font-light italic text-white/95 leading-snug line-clamp-2">
+                    {activePhoto.caption}
                   </p>
                 </div>
               </div>
+
+              {/* Supporting Thumbnails Row */}
+              {galleryList.length > 1 && (
+                <div className="grid grid-cols-3 gap-3 sm:gap-4 pt-1">
+                  {galleryList.map((photo, idx) => {
+                    const isSelected = idx === activePhotoIndex;
+                    return (
+                      <button
+                        key={photo.url}
+                        type="button"
+                        onClick={() => setActivePhotoIndex(idx)}
+                        className={`group relative aspect-[4/3] rounded-xl overflow-hidden border-2 transition-all cursor-pointer ${
+                          isSelected
+                            ? "border-[#D95D1E] shadow-md ring-2 ring-[#D95D1E]/40"
+                            : "border-white/80 hover:border-[#1A1412]/30 opacity-75 hover:opacity-100"
+                        }`}
+                        title={photo.title}
+                        aria-label={`Select photo: ${photo.title}`}
+                      >
+                        <Image
+                          src={photo.url}
+                          alt={photo.title}
+                          fill
+                          sizes="(max-width: 1024px) 33vw, 20vw"
+                          className="object-cover object-top transition-transform duration-500 group-hover:scale-105"
+                        />
+                        <div
+                          className={`absolute inset-0 transition-opacity ${
+                            isSelected ? "bg-black/10" : "bg-black/30 group-hover:bg-transparent"
+                          }`}
+                        />
+                        <span className="absolute bottom-1.5 left-1.5 right-1.5 text-[9px] sm:text-[10px] text-white font-medium truncate block px-1.5 py-0.5 rounded bg-black/60 backdrop-blur-xs text-left">
+                          {photo.title}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* Factual Narrative & Dignitaries */}
@@ -400,6 +505,109 @@ export default function FeaturedIn({
 
         </div>
       </section>
+
+      {/* ── Lightbox Modal for National Recognition Gallery ── */}
+      <AnimatePresence>
+        {lightboxOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[120] flex items-center justify-center bg-black/92 backdrop-blur-md p-4 sm:p-6 lg:p-10"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setLightboxOpen(false);
+            }}
+          >
+            {/* Close Button */}
+            <button
+              type="button"
+              onClick={() => setLightboxOpen(false)}
+              aria-label="Close HD gallery modal (Escape)"
+              className="absolute top-4 right-4 sm:top-6 sm:right-6 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-all cursor-pointer z-[130] focus:outline-none focus:ring-2 focus:ring-white/50"
+            >
+              <X size={22} />
+            </button>
+
+            {/* Left Chevron */}
+            {galleryList.length > 1 && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handlePrev();
+                }}
+                aria-label="Previous photograph"
+                className="absolute left-3 sm:left-6 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/10 hover:bg-white/25 text-white flex items-center justify-center transition-all cursor-pointer z-[130] focus:outline-none focus:ring-2 focus:ring-white/50"
+              >
+                <ChevronLeft size={24} />
+              </button>
+            )}
+
+            {/* Right Chevron */}
+            {galleryList.length > 1 && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleNext();
+                }}
+                aria-label="Next photograph"
+                className="absolute right-3 sm:right-6 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/10 hover:bg-white/25 text-white flex items-center justify-center transition-all cursor-pointer z-[130] focus:outline-none focus:ring-2 focus:ring-white/50"
+              >
+                <ChevronRight size={24} />
+              </button>
+            )}
+
+            {/* Modal Body */}
+            <div className="relative max-w-5xl w-full max-h-[90vh] flex flex-col items-center justify-center select-none">
+              <div className="relative w-full h-[60vh] sm:h-[70vh] flex items-center justify-center">
+                <Image
+                  src={activePhoto.url}
+                  alt={activePhoto.caption || activePhoto.title}
+                  fill
+                  sizes="(max-width: 1280px) 100vw, 1200px"
+                  className="object-contain"
+                  priority
+                />
+              </div>
+
+              {/* Caption Bar */}
+              <div className="mt-4 text-center text-white max-w-2xl px-4">
+                <span className="font-body text-[10px] sm:text-xs uppercase tracking-[0.2em] text-[#D4A359] block mb-1">
+                  Photograph {activePhotoIndex + 1} of {galleryList.length} · {award.venue}
+                </span>
+                <h3 className="font-display text-lg sm:text-2xl font-semibold mb-1">
+                  {activePhoto.title}
+                </h3>
+                <p className="font-body text-xs sm:text-sm text-white/80 font-light leading-relaxed">
+                  {activePhoto.caption}
+                </p>
+              </div>
+
+              {/* Thumbnail Strip inside Modal */}
+              {galleryList.length > 1 && (
+                <div className="flex items-center justify-center gap-2 mt-4">
+                  {galleryList.map((p, idx) => (
+                    <button
+                      key={p.url}
+                      type="button"
+                      onClick={() => setActivePhotoIndex(idx)}
+                      className={`relative w-12 h-9 rounded-md overflow-hidden border-2 transition-all ${
+                        idx === activePhotoIndex
+                          ? "border-[#D95D1E] scale-105"
+                          : "border-white/40 opacity-60 hover:opacity-100"
+                      }`}
+                      aria-label={`Jump to image ${idx + 1}`}
+                    >
+                      <Image src={p.url} alt={p.title} fill sizes="48px" className="object-cover" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
     </div>
   );

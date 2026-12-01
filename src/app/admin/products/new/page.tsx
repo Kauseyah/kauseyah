@@ -26,7 +26,7 @@ import {
   HelpCircle,
   Eye,
 } from "lucide-react";
-import { createProduct } from "@/app/actions/product-actions";
+import { createProduct, createProductVideoUploadUrl } from "@/app/actions/product-actions";
 import { createClient } from "@/utils/supabase/client";
 import toast from "react-hot-toast";
 
@@ -141,6 +141,8 @@ function AddProductForm() {
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [videoPreviewUrl, setVideoPreviewUrl] = useState<string>("");
   const [videoPosterFile, setVideoPosterFile] = useState<File | null>(null);
+  const [isVideoUploading, setIsVideoUploading] = useState(false);
+  const [videoUploadProgress, setVideoUploadProgress] = useState(0);
 
   // Taxonomy States
   const [categories, setCategories] = useState<any[]>([]);
@@ -257,7 +259,7 @@ function AddProductForm() {
   };
 
   // Video Helpers
-  const handleVideoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleVideoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files || e.target.files.length === 0) return;
     const file = e.target.files[0];
     if (file.size > 50 * 1024 * 1024) {
@@ -269,8 +271,48 @@ function AddProductForm() {
       toast.error("Invalid format. Please upload MP4 or WebM.");
       return;
     }
-    setVideoFile(file);
-    setVideoPreviewUrl(URL.createObjectURL(file));
+
+    // Set immediate preview for instant UI feedback
+    const localUrl = URL.createObjectURL(file);
+    setVideoPreviewUrl(localUrl);
+    setIsVideoUploading(true);
+    setVideoUploadProgress(15);
+
+    try {
+      // Step 1: Request signed upload URL from server action (admin authorized)
+      const res = await createProductVideoUploadUrl(file.name, file.type, file.size);
+      if (res.error || !res.signedUrl || !res.token || !res.path || !res.publicUrl) {
+        throw new Error(res.error || "Failed to create upload authorization");
+      }
+
+      setVideoUploadProgress(40);
+
+      // Step 2: Upload directly to Supabase Storage bypassing Next.js server actions
+      const supabase = createClient();
+      const { error: uploadError } = await supabase.storage
+        .from("product-images")
+        .uploadToSignedUrl(res.path, res.token, file, {
+          contentType: file.type,
+          upsert: false,
+        });
+
+      if (uploadError) {
+        throw new Error(`Upload failed: ${uploadError.message}`);
+      }
+
+      setVideoUploadProgress(100);
+      setVideoUrl(res.publicUrl);
+      setVideoFile(null); // Never keep local File around to avoid appending to product create
+      toast.success("Video uploaded directly to storage!");
+    } catch (err: any) {
+      console.error("Direct video upload error:", err);
+      toast.error(err.message || "Failed to upload video to storage");
+      if (!videoUrl) {
+        setVideoPreviewUrl("");
+      }
+    } finally {
+      setIsVideoUploading(false);
+    }
   };
 
   const removeVideo = () => {
@@ -441,6 +483,12 @@ function AddProductForm() {
     setIsSubmitting(true);
     setErrorMsg("");
 
+    if (isVideoUploading) {
+      setErrorMsg("Please wait for the video upload to complete before saving.");
+      setIsSubmitting(false);
+      return;
+    }
+
     // Validate discount price logic
     if (compareAtPrice && parseFloat(compareAtPrice) <= parseFloat(price)) {
       setErrorMsg("Original list price (MSRP) must be higher than selling price when setting a discount.");
@@ -503,9 +551,7 @@ function AddProductForm() {
     // Append new image files
     newImageFiles.forEach((file) => formData.append("images", file));
 
-    // Video handling
-    if (videoFile) formData.append("video_file", videoFile);
-    if (videoPosterFile) formData.append("video_poster_file", videoPosterFile);
+    // Video handling: ONLY send storage URL references. Raw video binary is never sent in product create!
     if (videoUrl) formData.set("video_url", videoUrl);
     if (videoPosterUrl) formData.set("video_poster_url", videoPosterUrl);
 
@@ -843,12 +889,50 @@ function AddProductForm() {
                       className="w-full h-full object-contain"
                     />
                   </div>
-                  <div className="flex items-center justify-between text-xs text-slate-400 bg-slate-950 p-3 rounded-xl border border-slate-800">
-                    <span className="truncate">
-                      Video Source: {videoFile ? `Local: ${videoFile.name}` : videoUrl}
-                    </span>
-                    <span className="text-emerald-400 font-semibold shrink-0">Ready for Storefront</span>
-                  </div>
+
+                  {isVideoUploading ? (
+                    <div className="bg-slate-950 p-4 rounded-xl border border-orange-500/40 space-y-2">
+                      <div className="flex items-center justify-between text-xs text-orange-400 font-semibold">
+                        <span className="flex items-center gap-2">
+                          <Loader2 size={14} className="animate-spin text-orange-400" />
+                          Uploading video directly to Supabase Storage...
+                        </span>
+                        <span>{videoUploadProgress}%</span>
+                      </div>
+                      <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+                        <div
+                          className="bg-orange-500 h-1.5 rounded-full transition-all duration-300"
+                          style={{ width: `${videoUploadProgress}%` }}
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-400 bg-slate-950 p-3 rounded-xl border border-slate-800">
+                      <span className="truncate max-w-lg">
+                        Storage URL: {videoUrl || "Processing storage reference..."}
+                      </span>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <span className="text-emerald-400 font-semibold flex items-center gap-1">
+                          ✓ Storage Linked
+                        </span>
+                        <label
+                          htmlFor="video-file-input"
+                          className="text-orange-400 hover:text-orange-300 font-bold cursor-pointer"
+                        >
+                          Replace Video
+                        </label>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Hidden input available for replacing active video */}
+                  <input
+                    type="file"
+                    accept="video/mp4,video/webm,video/quicktime"
+                    onChange={handleVideoFileChange}
+                    className="hidden"
+                    id="video-file-input"
+                  />
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

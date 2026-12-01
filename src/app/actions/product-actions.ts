@@ -490,3 +490,47 @@ export async function updateProduct(id: string, formData: FormData) {
     return { error: error.message || "Failed to update product" };
   }
 }
+
+/**
+ * Authorizes a direct video upload to Supabase Storage by creating a signed upload URL.
+ * Bypasses the Next.js request body limit by allowing the client to upload
+ * the video binary directly to the storage bucket before submitting product data.
+ */
+export async function createProductVideoUploadUrl(fileName: string, fileType: string, fileSize: number) {
+  try {
+    const adminClient = await getAdminClient();
+
+    if (fileSize > 50 * 1024 * 1024) {
+      return { error: "Video exceeds maximum allowed size of 50MB" };
+    }
+
+    const allowed = ["video/mp4", "video/webm", "video/quicktime"];
+    if (!allowed.includes(fileType)) {
+      return { error: "Invalid video format. Supported formats: MP4, WebM." };
+    }
+
+    const ext = fileName.split(".").pop()?.toLowerCase() || "mp4";
+    const path = `videos/vid_${Math.random().toString(36).substring(2, 10)}_${Date.now()}.${ext}`;
+
+    const { data, error } = await adminClient.storage
+      .from("product-images")
+      .createSignedUploadUrl(path);
+
+    if (error || !data) {
+      return { error: `Failed to create upload URL: ${error?.message || "Unknown error"}` };
+    }
+
+    const { data: publicUrlData } = adminClient.storage
+      .from("product-images")
+      .getPublicUrl(path);
+
+    return {
+      signedUrl: data.signedUrl,
+      token: data.token,
+      path: data.path,
+      publicUrl: publicUrlData.publicUrl,
+    };
+  } catch (err: any) {
+    return { error: err.message || "Failed to generate video upload URL" };
+  }
+}
