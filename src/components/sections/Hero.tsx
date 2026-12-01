@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
-import { ArrowRight, Award, ChevronLeft, ChevronRight, Pause, Play, Sparkles } from "lucide-react";
+import { ArrowRight, Award, Sparkles } from "lucide-react";
 
 export interface HeroSlide {
   id: string;
@@ -337,7 +337,7 @@ export default function Hero({ slides = DEFAULT_SLIDES }: HeroProps) {
             </AnimatePresence>
           </div>
 
-          {/* Right Column: National Recognition Feature Card + Accessible Slide Controls */}
+          {/* Right Column: National Recognition Feature Card */}
           <div className="lg:col-span-5 flex flex-col items-start lg:items-end justify-between lg:justify-end gap-5 pt-4 lg:pt-0">
 
             {/* Desktop & Tablet National Recognition Feature Card */}
@@ -362,67 +362,6 @@ export default function Hero({ slides = DEFAULT_SLIDES }: HeroProps) {
                 <p className="font-body text-xs text-[#FFF9F4]/80 font-light leading-snug mt-1">
                   Presented by Smt. Smriti Zubin Irani at Bharat Mandapam, New Delhi
                 </p>
-              </div>
-            </div>
-
-            {/* Controls Bar: Slide Pill Switcher & Arrows */}
-            <div className="flex flex-row items-center justify-between sm:justify-end gap-3 sm:gap-4 w-full">
-              {/* Slide Pill Switcher */}
-              <div
-                role="tablist"
-                aria-label="Carousel slide selectors"
-                className="flex items-center gap-1.5 sm:gap-2 bg-[#1A1412]/85 backdrop-blur-md p-1.5 rounded-full border border-white/15 shadow-lg"
-              >
-                {slides.map((slide, idx) => {
-                  const isActive = idx === currentIdx;
-                  return (
-                    <button
-                      key={slide.id}
-                      role="tab"
-                      aria-selected={isActive}
-                      aria-label={`Switch to slide ${idx + 1}: ${slide.badge}`}
-                      onClick={() => setCurrentIdx(idx)}
-                      className={`px-3 sm:px-4 py-1.5 rounded-full text-[11px] sm:text-xs font-body transition-all duration-300 cursor-pointer ${
-                        isActive
-                          ? "bg-[#D95D1E] text-[#FFF9F4] font-semibold shadow-md"
-                          : "text-[#FFF9F4]/70 hover:text-[#FFF9F4] hover:bg-white/10"
-                      }`}
-                    >
-                      {slide.type === "video" ? "01 Film" : `0${idx + 1} Edit`}
-                    </button>
-                  );
-                })}
-
-                {/* Pause/Play accessible toggle */}
-                <button
-                  type="button"
-                  onClick={() => setIsPlaying(!isPlaying)}
-                  className="w-7 h-7 rounded-full flex items-center justify-center text-[#FFF9F4]/75 hover:text-[#FFF9F4] hover:bg-white/10 transition-colors ml-1 cursor-pointer focus:outline-none focus:ring-1 focus:ring-white/50"
-                  aria-label={isPlaying ? "Pause auto-rotation" : "Resume auto-rotation"}
-                  title={isPlaying ? "Pause auto-rotation" : "Resume auto-rotation"}
-                >
-                  {isPlaying ? <Pause size={12} /> : <Play size={12} className="translate-x-[1px]" />}
-                </button>
-              </div>
-
-              {/* Prev / Next Chevron Controls */}
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handlePrev}
-                  aria-label="Previous slide"
-                  className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-white/20 bg-white/5 hover:bg-white/20 text-[#FFF9F4] flex items-center justify-center transition-all cursor-pointer hover:scale-105 active:scale-95 focus:outline-none focus:ring-1 focus:ring-white/50"
-                >
-                  <ChevronLeft size={16} />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  aria-label="Next slide"
-                  className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-white/20 bg-white/5 hover:bg-white/20 text-[#FFF9F4] flex items-center justify-center transition-all cursor-pointer hover:scale-105 active:scale-95 focus:outline-none focus:ring-1 focus:ring-white/50"
-                >
-                  <ChevronRight size={16} />
-                </button>
               </div>
             </div>
 
