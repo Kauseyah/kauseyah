@@ -13,6 +13,7 @@ import BrandTrust from "@/components/sections/BrandTrust";
 import PressMentionsCarousel from "@/components/sections/PressMentionsCarousel";
 import FeaturedIn from "@/components/sections/FeaturedIn";
 import CraftJournalNewsletter from "@/components/sections/CraftJournalNewsletter";
+import NewsletterPopup from "@/components/sections/NewsletterPopup";
 import Testimonials from "@/components/sections/Testimonials";
 import FAQ from "@/components/sections/FAQ";
 export const metadata: Metadata = {
@@ -74,6 +75,9 @@ export default async function HomePage() {
 
       {/* 14. Frequently Asked Questions */}
       <FAQ />
+
+      {/* Newsletter Popup */}
+      <NewsletterPopup />
     </main>
   );
 }
