@@ -153,6 +153,31 @@ export default function NewsletterClient() {
     reader.readAsText(file);
   };
 
+  const SAMPLE_IMPORT_CSV = [
+    "email,name,consent",
+    "aditi@example.com,Aditi Sharma,yes",
+    "rohit@example.com,Rohit Verma,true",
+  ].join("\n");
+
+  const handleDownloadSampleCsv = () => {
+    const blob = new Blob([SAMPLE_IMPORT_CSV], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", "kauseyah-newsletter-import-template.csv");
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    toast.success("Sample CSV template downloaded");
+  };
+
+  const handleLoadSampleCsv = () => {
+    setCsvText(SAMPLE_IMPORT_CSV);
+    setImportPreview(null);
+    toast.success("Sample CSV format loaded into editor");
+  };
+
   const handleSendCampaign = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!campaignSubject || !campaignHtml) {
@@ -582,22 +607,65 @@ export default function NewsletterClient() {
       {/* TAB 3: CUSTOMER CSV IMPORT */}
       {activeTab === "import" && (
         <div className="bg-slate-900 border border-slate-800 rounded-2xl shadow-sm p-6 sm:p-8 space-y-6">
-          <div className="border-b border-slate-800 pb-4">
-            <h2 className="text-lg font-bold text-white flex items-center gap-2">
-              <FileSpreadsheet size={18} className="text-[#FF6B00]" />
-              Customer Database CSV Import
-            </h2>
-            <p className="text-xs text-slate-400 mt-1">
-              Import existing customer records into The Kauseyah Craft Journal subscribers. 
-              Only contacts with explicit marketing consent will be imported. Duplicates will be automatically deduplicated.
-            </p>
+          <div className="border-b border-slate-800 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                <FileSpreadsheet size={18} className="text-[#FF6B00]" />
+                Customer Database CSV Import
+              </h2>
+              <p className="text-xs text-slate-400 mt-1">
+                Import existing customer records into The Kauseyah Craft Journal subscribers. 
+                Only contacts with explicit marketing consent will be imported. Duplicates will be automatically deduplicated.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleDownloadSampleCsv}
+                className="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
+              >
+                <Download size={14} className="text-[#FF6B00]" />
+                <span>Download Sample CSV</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleLoadSampleCsv}
+                className="inline-flex items-center gap-1.5 bg-slate-950 hover:bg-slate-800 text-slate-300 border border-slate-800 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+              >
+                <span>Load Example</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Required CSV Format Reference */}
+          <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-2.5">
+            <div className="text-xs font-bold uppercase tracking-wider text-[#FF6B00]">
+              Required CSV Format
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+              <div className="bg-slate-900/90 border border-slate-800 rounded-lg p-3">
+                <span className="font-mono text-white font-semibold">email</span>{" "}
+                <span className="text-[10px] uppercase font-bold text-emerald-400 ml-1">Required</span>
+                <p className="text-slate-400 text-[11px] mt-1">Valid subscriber email address.</p>
+              </div>
+              <div className="bg-slate-900/90 border border-slate-800 rounded-lg p-3">
+                <span className="font-mono text-white font-semibold">name</span>{" "}
+                <span className="text-[10px] uppercase font-bold text-slate-400 ml-1">Optional</span>
+                <p className="text-slate-400 text-[11px] mt-1">Customer name (or column <code className="text-slate-300">first_name</code>).</p>
+              </div>
+              <div className="bg-slate-900/90 border border-slate-800 rounded-lg p-3">
+                <span className="font-mono text-white font-semibold">consent</span>{" "}
+                <span className="text-[10px] uppercase font-bold text-emerald-400 ml-1">Required</span>
+                <p className="text-slate-400 text-[11px] mt-1">Must be <code className="text-slate-300">yes</code>, <code className="text-slate-300">true</code>, <code className="text-slate-300">1</code>, <code className="text-slate-300">opted_in</code>, or <code className="text-slate-300">y</code>.</p>
+              </div>
+            </div>
           </div>
 
           <div className="space-y-4">
             <div className="border-2 border-dashed border-slate-800 hover:border-[#FF6B00]/50 rounded-2xl p-6 text-center transition-colors">
               <Upload size={32} className="mx-auto text-slate-600 mb-2" />
               <p className="text-sm font-semibold text-white">Choose a CSV file or paste contents below</p>
-              <p className="text-xs text-slate-500 mt-1">Columns detected: <code>email</code>, <code>name</code> (optional), <code>consent</code> (optional, e.g. yes/true)</p>
+              <p className="text-xs text-slate-500 mt-1">Required columns: <code>email</code>, <code>consent</code> (<code>yes</code>/<code>true</code>) &middot; Optional: <code>name</code></p>
               <input
                 type="file"
                 accept=".csv,text/csv"
@@ -652,6 +720,17 @@ export default function NewsletterClient() {
                   <div className="text-xs text-slate-400 pt-2">
                     <span className="font-semibold text-slate-300">Sample eligible contacts:</span>{" "}
                     {importPreview.sample.map((s: any) => s.email).join(", ")}
+                  </div>
+                )}
+
+                {importPreview.invalidSample?.length > 0 && (
+                  <div className="text-xs text-rose-300 bg-rose-950/30 border border-rose-900/50 rounded-lg p-3 space-y-1">
+                    <span className="font-semibold block">Skipped rows (sample):</span>
+                    {importPreview.invalidSample.map((inv: any, idx: number) => (
+                      <div key={idx} className="text-[11px] text-rose-200/90">
+                        Row {inv.row} ({inv.email || "empty"}): {inv.reason}
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
