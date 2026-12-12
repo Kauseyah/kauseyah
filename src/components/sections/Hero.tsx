@@ -41,8 +41,8 @@ const DEFAULT_SLIDES: HeroSlide[] = [
   {
     id: "festive-kosa",
     type: "image",
-    src: "/images/hero/hero-1.webp",
-    mobileSrc: "/images/hero/hero-1.webp",
+    src: "/images/hero/love_it2.jpeg",
+    mobileSrc: "/images/hero/love_it2.jpeg ",
     badge: "Festive Edit · Chhattisgarh Handlooms",
     title: "Love It? Let's Make It",
     highlight: "Yours",
@@ -56,8 +56,8 @@ const DEFAULT_SLIDES: HeroSlide[] = [
   {
     id: "conscious-gifting",
     type: "image",
-    src: "/images/seasonal_edit.png",
-    mobileSrc: "/images/seasonal_edit.png",
+    src: "/images/hero/Home_gift.jpeg",
+    mobileSrc: "/images/hero/Home_gift.jpeg",
     badge: "Conscious Gifting · Zero-Waste Artisans",
     title: "For Every Celebration, A Gift Worth",
     highlight: "Remembering",

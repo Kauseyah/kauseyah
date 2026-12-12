@@ -136,6 +136,7 @@ function AddProductForm() {
   const [existingImages, setExistingImages] = useState<string[]>([]);
   const [newImageFiles, setNewImageFiles] = useState<File[]>([]);
   const [newImagePreviews, setNewImagePreviews] = useState<string[]>([]);
+  const [coverNewIndex, setCoverNewIndex] = useState<number | null>(null);
   const [videoUrl, setVideoUrl] = useState<string>("");
   const [videoPosterUrl, setVideoPosterUrl] = useState<string>("");
   const [videoFile, setVideoFile] = useState<File | null>(null);
@@ -240,6 +241,11 @@ function AddProductForm() {
   const removeNewImage = (idx: number) => {
     setNewImageFiles((prev) => prev.filter((_, i) => i !== idx));
     setNewImagePreviews((prev) => prev.filter((_, i) => i !== idx));
+    setCoverNewIndex((prev) => {
+      if (prev === null) return null;
+      if (prev === idx) return null;
+      return prev > idx ? prev - 1 : prev;
+    });
   };
 
   const moveExistingImage = (from: number, to: number) => {
@@ -253,8 +259,15 @@ function AddProductForm() {
   };
 
   const makeExistingPrimary = (idx: number) => {
-    if (idx === 0) return;
-    moveExistingImage(idx, 0);
+    setCoverNewIndex(null);
+    if (idx !== 0) {
+      moveExistingImage(idx, 0);
+    }
+    toast.success("Cover image set");
+  };
+
+  const makeNewPrimary = (idx: number) => {
+    setCoverNewIndex(idx);
     toast.success("Cover image set");
   };
 
@@ -550,6 +563,9 @@ function AddProductForm() {
 
     // Append new image files
     newImageFiles.forEach((file) => formData.append("images", file));
+    if (coverNewIndex !== null) {
+      formData.set("cover_new_index", String(coverNewIndex));
+    }
 
     // Video handling: ONLY send storage URL references. Raw video binary is never sent in product create!
     if (videoUrl) formData.set("video_url", videoUrl);
@@ -741,68 +757,71 @@ function AddProductForm() {
                     Product Gallery Images ({existingImages.length}):
                   </span>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                    {existingImages.map((imgUrl, i) => (
-                      <div
-                        key={`existing-${i}`}
-                        className={`relative aspect-square rounded-xl overflow-hidden border group bg-slate-950 transition-all ${
-                          i === 0 ? "border-orange-500 ring-2 ring-orange-500/30" : "border-slate-800"
-                        }`}
-                      >
-                        <Image
-                          src={imgUrl}
-                          alt={`Product media ${i + 1}`}
-                          fill
-                          className="object-cover"
-                          sizes="180px"
-                        />
-                        {/* Cover Badge on Index 0 */}
-                        {i === 0 ? (
-                          <div className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-orange-600 text-white text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 shadow-md z-10">
-                            <Star size={10} fill="currentColor" /> Cover Image
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => makeExistingPrimary(i)}
-                            className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-slate-900/80 hover:bg-orange-600 text-slate-300 hover:text-white text-[10px] font-bold opacity-0 group-hover:opacity-100 transition-all z-10"
-                          >
-                            Set Cover
-                          </button>
-                        )}
+                    {existingImages.map((imgUrl, i) => {
+                      const isCover = coverNewIndex === null && i === 0;
+                      return (
+                        <div
+                          key={`existing-${i}`}
+                          className={`relative aspect-square rounded-xl overflow-hidden border group bg-slate-950 transition-all ${
+                            isCover ? "border-orange-500 ring-2 ring-orange-500/30" : "border-slate-800"
+                          }`}
+                        >
+                          <Image
+                            src={imgUrl}
+                            alt={`Product media ${i + 1}`}
+                            fill
+                            className="object-cover"
+                            sizes="180px"
+                          />
+                          {/* Cover Badge */}
+                          {isCover ? (
+                            <div className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-orange-600 text-white text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 shadow-md z-10">
+                              <Star size={10} fill="currentColor" /> Cover Image
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => makeExistingPrimary(i)}
+                              className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-slate-900/85 hover:bg-orange-600 text-slate-200 hover:text-white text-[10px] font-bold opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-all z-10 cursor-pointer"
+                            >
+                              Set Cover
+                            </button>
+                          )}
 
-                        {/* Image Actions Overlay */}
-                        <div className="absolute bottom-2 right-2 flex items-center gap-1 bg-slate-900/90 backdrop-blur-xs p-1 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity z-10">
-                          {i > 0 && (
+                          {/* Image Actions Overlay */}
+                          <div className="absolute bottom-2 right-2 flex items-center gap-1 bg-slate-900/90 backdrop-blur-xs p-1 rounded-lg opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity z-10">
+                            {i > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => moveExistingImage(i, i - 1)}
+                                className="p-1 hover:text-orange-400 text-slate-400 transition-colors"
+                                title="Move left"
+                              >
+                                <ArrowLeft size={13} />
+                              </button>
+                            )}
+                            {i < existingImages.length - 1 && (
+                              <button
+                                type="button"
+                                onClick={() => moveExistingImage(i, i + 1)}
+                                className="p-1 hover:text-orange-400 text-slate-400 transition-colors"
+                                title="Move right"
+                              >
+                                <ArrowLeft size={13} className="rotate-180" />
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={() => moveExistingImage(i, i - 1)}
-                              className="p-1 hover:text-orange-400 text-slate-400 transition-colors"
-                              title="Move left"
+                              onClick={() => removeExistingImage(i)}
+                              className="p-1 hover:text-red-400 text-slate-400 transition-colors"
+                              title="Remove image"
                             >
-                              <ArrowLeft size={13} />
+                              <Trash2 size={13} />
                             </button>
-                          )}
-                          {i < existingImages.length - 1 && (
-                            <button
-                              type="button"
-                              onClick={() => moveExistingImage(i, i + 1)}
-                              className="p-1 hover:text-orange-400 text-slate-400 transition-colors"
-                              title="Move right"
-                            >
-                              <ArrowLeft size={13} className="rotate-180" />
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => removeExistingImage(i)}
-                            className="p-1 hover:text-red-400 text-slate-400 transition-colors"
-                            title="Remove image"
-                          >
-                            <Trash2 size={13} />
-                          </button>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -814,19 +833,44 @@ function AddProductForm() {
                     New Uploads To Add ({newImagePreviews.length}):
                   </span>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                    {newImagePreviews.map((url, idx) => (
-                      <div key={`new-${idx}`} className="relative aspect-square rounded-xl overflow-hidden border border-emerald-500/40 bg-slate-950 group">
-                        <Image src={url} alt={`New upload ${idx + 1}`} fill className="object-cover" sizes="180px" />
-                        <button
-                          type="button"
-                          onClick={() => removeNewImage(idx)}
-                          className="absolute top-2 right-2 p-1.5 bg-red-950/80 hover:bg-red-600 text-white rounded-lg transition-colors z-10"
-                          title="Remove upload"
+                    {newImagePreviews.map((url, idx) => {
+                      const isCover =
+                        coverNewIndex === idx ||
+                        (existingImages.length === 0 && coverNewIndex === null && idx === 0);
+                      return (
+                        <div
+                          key={`new-${idx}`}
+                          className={`relative aspect-square rounded-xl overflow-hidden border bg-slate-950 group transition-all ${
+                            isCover
+                              ? "border-orange-500 ring-2 ring-orange-500/30"
+                              : "border-emerald-500/40"
+                          }`}
                         >
-                          <X size={14} />
-                        </button>
-                      </div>
-                    ))}
+                          <Image src={url} alt={`New upload ${idx + 1}`} fill className="object-cover" sizes="180px" />
+                          {isCover ? (
+                            <div className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-orange-600 text-white text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 shadow-md z-10">
+                              <Star size={10} fill="currentColor" /> Cover Image
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => makeNewPrimary(idx)}
+                              className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-slate-900/85 hover:bg-orange-600 text-slate-200 hover:text-white text-[10px] font-bold opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-all z-10 cursor-pointer"
+                            >
+                              Set Cover
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => removeNewImage(idx)}
+                            className="absolute top-2 right-2 p-1.5 bg-red-950/80 hover:bg-red-600 text-white rounded-lg transition-colors z-10"
+                            title="Remove upload"
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}

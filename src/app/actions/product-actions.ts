@@ -28,6 +28,67 @@ async function getAdminClient() {
   );
 }
 
+/**
+ * Uploads new product image files and orders the final gallery array so that
+ * any newly uploaded image designated via `cover_new_index` becomes index 0 (cover).
+ */
+async function uploadAndOrderProductImages(
+  adminClient: Awaited<ReturnType<typeof getAdminClient>>,
+  existingImages: string[],
+  imageFiles: File[],
+  coverNewIndexRaw: FormDataEntryValue | null
+): Promise<string[]> {
+  const cleanExisting = existingImages.filter(Boolean);
+  const uploadedByIndex: (string | null)[] = [];
+
+  for (const imageFile of imageFiles) {
+    if (imageFile && imageFile.size > 0) {
+      if (imageFile.size > 10 * 1024 * 1024) {
+        throw new Error(`Image ${imageFile.name} exceeds maximum allowed size of 10MB`);
+      }
+      const fileExt = imageFile.name.split(".").pop()?.toLowerCase() || "jpg";
+      const fileName = `img_${Math.random().toString(36).substring(2, 12)}_${Date.now()}.${fileExt}`;
+
+      const { error: uploadError } = await adminClient.storage
+        .from("product-images")
+        .upload(fileName, imageFile, {
+          contentType: imageFile.type || "image/jpeg",
+          upsert: false,
+        });
+
+      if (uploadError) {
+        throw new Error(`Failed to upload image: ${uploadError.message}`);
+      }
+
+      const { data: publicUrlData } = adminClient.storage
+        .from("product-images")
+        .getPublicUrl(fileName);
+
+      uploadedByIndex.push(publicUrlData.publicUrl);
+    } else {
+      uploadedByIndex.push(null);
+    }
+  }
+
+  const coverNewIdx =
+    typeof coverNewIndexRaw === "string" && coverNewIndexRaw.trim() !== ""
+      ? parseInt(coverNewIndexRaw, 10)
+      : NaN;
+
+  const coverNewUrl =
+    Number.isInteger(coverNewIdx) && coverNewIdx >= 0 && coverNewIdx < uploadedByIndex.length
+      ? uploadedByIndex[coverNewIdx]
+      : null;
+
+  const remainingNewUrls = uploadedByIndex.filter(
+    (url, idx): url is string => Boolean(url) && !(coverNewUrl && idx === coverNewIdx)
+  );
+
+  return coverNewUrl
+    ? [coverNewUrl, ...cleanExisting, ...remainingNewUrls]
+    : [...cleanExisting, ...remainingNewUrls];
+}
+
 const productSchema = z.object({
   name: z.string().min(1, "Name is required"),
   slug: z.string().min(1, "Slug is required"),
@@ -143,35 +204,12 @@ export async function createProduct(formData: FormData) {
       }
     }
     const imageFiles = formData.getAll("images") as File[];
-    const imageUrls: string[] = [...existingImages.filter(Boolean)];
-
-    for (const imageFile of imageFiles) {
-      if (imageFile && imageFile.size > 0) {
-        // Enforce maximum 10MB per image
-        if (imageFile.size > 10 * 1024 * 1024) {
-          throw new Error(`Image ${imageFile.name} exceeds maximum allowed size of 10MB`);
-        }
-        const fileExt = imageFile.name.split('.').pop()?.toLowerCase() || "jpg";
-        const fileName = `img_${Math.random().toString(36).substring(2, 12)}_${Date.now()}.${fileExt}`;
-        
-        const { error: uploadError } = await adminClient.storage
-          .from("product-images")
-          .upload(fileName, imageFile, {
-            contentType: imageFile.type || "image/jpeg",
-            upsert: false,
-          });
-
-        if (uploadError) {
-          throw new Error(`Failed to upload image: ${uploadError.message}`);
-        }
-
-        const { data: publicUrlData } = adminClient.storage
-          .from("product-images")
-          .getPublicUrl(fileName);
-          
-        imageUrls.push(publicUrlData.publicUrl);
-      }
-    }
+    const imageUrls = await uploadAndOrderProductImages(
+      adminClient,
+      existingImages,
+      imageFiles,
+      formData.get("cover_new_index")
+    );
 
     // Handle Video Upload (subject to 50MB limit and MP4/WebM MIME allowlist)
     const videoFile = formData.get("video_file") as File | null;
@@ -349,37 +387,15 @@ export async function updateProduct(id: string, formData: FormData) {
       validatedData.stock = Math.max(0, sumVariantStock);
     }
 
-    // Handle Image Upload & Reordering (preserves ordered array)
+    // Handle Image Upload & Reordering (preserves ordered array & cover selection)
     const existingImages = formData.getAll("existing_images") as string[];
     const imageFiles = formData.getAll("images") as File[];
-    const imageUrls: string[] = [...existingImages.filter(Boolean)];
-
-    for (const imageFile of imageFiles) {
-      if (imageFile && imageFile.size > 0) {
-        if (imageFile.size > 10 * 1024 * 1024) {
-          throw new Error(`Image ${imageFile.name} exceeds maximum allowed size of 10MB`);
-        }
-        const fileExt = imageFile.name.split(".").pop()?.toLowerCase() || "jpg";
-        const fileName = `img_${Math.random().toString(36).substring(2, 12)}_${Date.now()}.${fileExt}`;
-        
-        const { error: uploadError } = await adminClient.storage
-          .from("product-images")
-          .upload(fileName, imageFile, {
-            contentType: imageFile.type || "image/jpeg",
-            upsert: false,
-          });
-
-        if (uploadError) {
-          throw new Error(`Failed to upload image: ${uploadError.message}`);
-        }
-
-        const { data: publicUrlData } = adminClient.storage
-          .from("product-images")
-          .getPublicUrl(fileName);
-          
-        imageUrls.push(publicUrlData.publicUrl);
-      }
-    }
+    const imageUrls = await uploadAndOrderProductImages(
+      adminClient,
+      existingImages,
+      imageFiles,
+      formData.get("cover_new_index")
+    );
 
     // Handle Video Upload (subject to 50MB limit)
     const videoFile = formData.get("video_file") as File | null;
