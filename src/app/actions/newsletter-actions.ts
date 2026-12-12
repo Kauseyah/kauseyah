@@ -3,6 +3,7 @@
 import { createClient } from "@/utils/supabase/server";
 import { createClient as createAdminClient } from "@supabase/supabase-js";
 import {
+  sendAdminNewsletterSubscriptionNotification,
   sendCraftJournalWelcomeEmail,
   sendNewsletterCampaignEmail,
 } from "@/lib/newsletter-email";
@@ -288,7 +289,7 @@ export async function subscribeToNewsletter(payload: {
       }
     }
 
-    // Reliable Welcome Email Dispatch: Await to keep serverless socket alive
+    // Reliable Welcome Email & Admin Notification Dispatch: Await to keep serverless socket alive
     try {
       const welcomeResult = await sendCraftJournalWelcomeEmail(normalizedEmail, cleanFirstName, token);
       if (!welcomeResult.success) {
@@ -296,6 +297,20 @@ export async function subscribeToNewsletter(payload: {
       }
     } catch (e: any) {
       console.warn("[Newsletter] Welcome email dispatch exception:", e?.message || e);
+    }
+
+    try {
+      const adminNotifyResult = await sendAdminNewsletterSubscriptionNotification({
+        subscriberEmail: normalizedEmail,
+        firstName: cleanFirstName,
+        isReactivation: Boolean(existing),
+        source: "craft_journal_section",
+      });
+      if (!adminNotifyResult.success) {
+        console.warn("[Newsletter] Admin notification dispatch error:", adminNotifyResult.error);
+      }
+    } catch (e: any) {
+      console.warn("[Newsletter] Admin notification dispatch exception:", e?.message || e);
     }
 
     return {

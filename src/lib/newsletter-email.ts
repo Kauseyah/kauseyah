@@ -235,6 +235,119 @@ export async function sendCraftJournalWelcomeEmail(
 }
 
 /**
+ * Sends an admin notification email whenever a new subscriber joins or reactivates
+ * their Craft Journal subscription.
+ */
+export async function sendAdminNewsletterSubscriptionNotification(params: {
+  subscriberEmail: string;
+  firstName?: string;
+  isReactivation?: boolean;
+  source?: string;
+}): Promise<SendEmailResult> {
+  const { client, error: clientError } = getResendClient();
+  if (!client) {
+    console.warn("[Newsletter] Admin notification skipped:", clientError);
+    return { success: false, error: clientError };
+  }
+
+  const adminEmail =
+    process.env.ADMIN_NEWSLETTER_NOTIFICATION_EMAIL ||
+    process.env.ADMIN_EMAIL ||
+    process.env.ADMIN_ORDER_NOTIFICATION_EMAIL ||
+    "shwetarao17@gmail.com";
+
+  const fromAddress = getSenderAddress();
+  const siteUrl = getSiteUrl();
+  const safeEmail = escapeHtml(params.subscriberEmail);
+  const safeName = params.firstName?.trim() ? escapeHtml(params.firstName.trim()) : "Not provided";
+  const safeSource = escapeHtml(params.source || "craft_journal_section");
+  const statusLabel = params.isReactivation ? "Reactivated Subscriber" : "New Subscriber";
+  const timestamp = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
+
+  const subject = params.isReactivation
+    ? `Reactivated Craft Journal Subscriber: ${params.subscriberEmail}`
+    : `New Craft Journal Subscriber: ${params.subscriberEmail}`;
+
+  const html = `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin: 0; padding: 24px 16px; background-color: #FFF8F3; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1A1412;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="max-width: 560px; margin: 0 auto; background-color: #FFFFFF; border-radius: 16px; border: 1px solid #EADDCF; overflow: hidden;">
+    <tr>
+      <td style="padding: 24px 28px; border-bottom: 2px solid #D95D1E; background-color: #1A1412; color: #FFFFFF;">
+        <p style="margin: 0 0 4px 0; font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: #D4A359;">
+          Kauseyah Admin Alert
+        </p>
+        <h1 style="margin: 0; font-size: 20px; font-weight: 600; color: #FFFFFF;">
+          ${statusLabel}
+        </h1>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding: 24px 28px; font-size: 14px; line-height: 1.6; color: #4A4540;">
+        <p style="margin: 0 0 16px 0;">
+          Someone has just subscribed to <strong>The Kauseyah Craft Journal</strong>.
+        </p>
+        <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #FFF9F4; border: 1px solid #EADDCF; border-radius: 10px; padding: 14px 16px;">
+          <tr>
+            <td style="padding: 6px 0; font-size: 12px; color: #8C827A; width: 120px;">Email</td>
+            <td style="padding: 6px 0; font-size: 14px; font-weight: 600; color: #1A1412;">${safeEmail}</td>
+          </tr>
+          <tr>
+            <td style="padding: 6px 0; font-size: 12px; color: #8C827A;">First Name</td>
+            <td style="padding: 6px 0; font-size: 14px; color: #1A1412;">${safeName}</td>
+          </tr>
+          <tr>
+            <td style="padding: 6px 0; font-size: 12px; color: #8C827A;">Type</td>
+            <td style="padding: 6px 0; font-size: 14px; color: #1A1412;">${statusLabel}</td>
+          </tr>
+          <tr>
+            <td style="padding: 6px 0; font-size: 12px; color: #8C827A;">Source</td>
+            <td style="padding: 6px 0; font-size: 13px; color: #1A1412;">${safeSource}</td>
+          </tr>
+          <tr>
+            <td style="padding: 6px 0; font-size: 12px; color: #8C827A;">Time (IST)</td>
+            <td style="padding: 6px 0; font-size: 13px; color: #1A1412;">${escapeHtml(timestamp)}</td>
+          </tr>
+        </table>
+        <p style="margin: 22px 0 0 0; text-align: center;">
+          <a href="${siteUrl}/admin/newsletter" style="display: inline-block; background-color: #D95D1E; color: #FFFFFF; text-decoration: none; padding: 11px 24px; border-radius: 999px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px;">
+            View Subscribers in Admin
+          </a>
+        </p>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+  `;
+
+  try {
+    const { data, error } = await client.emails.send({
+      from: fromAddress,
+      to: [adminEmail],
+      subject,
+      html,
+    });
+
+    if (error) {
+      console.error("[Newsletter] Admin notification send error:", error.message);
+      return { success: false, error: error.message };
+    }
+
+    return { success: true, id: data?.id };
+  } catch (err: any) {
+    console.error("[Newsletter] Unexpected error sending admin notification:", err?.message || err);
+    return { success: false, error: err?.message || "Failed to dispatch admin notification" };
+  }
+}
+
+/**
  * Sends a marketing campaign email to an individual subscriber.
  */
 export async function sendNewsletterCampaignEmail(params: {
