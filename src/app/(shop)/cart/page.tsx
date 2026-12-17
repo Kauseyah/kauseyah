@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ShoppingBag, Loader2, Truck, Sparkles } from "lucide-react";
+import { ShoppingBag, Loader2, Truck, Sparkles, Clock, Globe, PackageCheck } from "lucide-react";
 import { FREE_SHIPPING_THRESHOLD } from "@/constants";
 import { useCart } from "@/store/CartContext";
 import Image from "next/image";
@@ -42,6 +42,16 @@ export default function CartPage() {
               <h1 className="font-display text-4xl md:text-5xl text-[#111111]">Shopping Cart</h1>
               <span className="text-[#6E6E6E] text-lg">{itemCount} {itemCount === 1 ? 'item' : 'items'}</span>
             </div>
+
+            {cart.items.some((i) => i.product.orderType === "pre_order") &&
+              cart.items.some((i) => (i.product.orderType || "buy_now") === "buy_now") && (
+                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-6 text-xs text-amber-950 flex items-start gap-2.5">
+                  <Clock size={16} className="text-amber-700 shrink-0 mt-0.5" />
+                  <span>
+                    <strong>Mixed Cart Notice:</strong> Your cart contains both Ready-to-Ship (Buy Now) and Made-to-Order (Pre-Order) items. Each item&apos;s order type and dispatch timeline is preserved individually.
+                  </span>
+                </div>
+              )}
 
             {/* Free Shipping Motivator Progress Bar */}
             <div className="bg-white p-4 sm:p-5 rounded-2xl border border-[#FF6B00]/20 shadow-[0_2px_15px_rgba(255,107,0,0.06)] mb-8">
@@ -104,6 +114,27 @@ export default function CartPage() {
                             {[item.variant.size, item.variant.color].filter(Boolean).join(" / ")}
                           </p>
                         )}
+
+                        <div className="flex flex-wrap items-center gap-2 mt-2">
+                          {item.product.orderType === "pre_order" ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold uppercase tracking-wider">
+                              <Clock size={10} /> Pre-Order
+                              {item.product.preOrderDispatchDays
+                                ? ` · Est. Dispatch ~${item.product.preOrderDispatchDays}d`
+                                : ""}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold uppercase tracking-wider">
+                              <PackageCheck size={10} /> Buy Now · Ready to Ship
+                            </span>
+                          )}
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-stone-50 border border-stone-200 text-stone-600 text-[10px] font-semibold">
+                            <Globe size={10} />
+                            {item.product.isInternationalShippingAvailable
+                              ? "International Eligible"
+                              : "Domestic Only"}
+                          </span>
+                        </div>
 
                         {item.giftDetails?.isGift && (
                           <div className="mt-2.5 p-2.5 bg-[#FFF8F3] rounded-lg border border-[#FF6B00]/20 text-xs">

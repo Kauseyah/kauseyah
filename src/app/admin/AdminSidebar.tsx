@@ -148,6 +148,15 @@ export default function AdminSidebar({
           ) : null}
         </Link>
         <Link 
+          href="/admin/custom-orders" 
+          className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all font-medium text-sm group ${
+            pathname.startsWith('/admin/custom-orders') ? 'bg-slate-900 text-white border-l-2 border-[#FF6B00]' : 'text-slate-300 hover:bg-slate-900 hover:text-white'
+          }`}
+        >
+          <Sparkles size={18} strokeWidth={2} className="text-slate-500 group-hover:text-orange-400 transition-colors" />
+          <span>Custom Orders</span>
+        </Link>
+        <Link 
           href="/admin/customers" 
           className="flex items-center justify-between px-3 py-2.5 text-slate-300 rounded-xl hover:bg-slate-900 hover:text-white transition-all font-medium text-sm group"
         >

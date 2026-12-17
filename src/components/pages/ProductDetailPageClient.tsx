@@ -4,11 +4,14 @@
 import { useState, useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { formatPrice } from "@/utils";
 import { useCart } from "@/store/CartContext";
 import { PRODUCTS } from "@/data";
 import { CONTACT_EMAIL, CONTACT_PHONE } from "@/constants";
-import { Star, ShoppingBag, Heart, ArrowRight, ShieldCheck, Truck, RotateCcw, ChevronRight, Gift, Video, Play, Sparkles, Layers } from "lucide-react";
+import type { ProductOrderType } from "@/types";
+import CustomOrderModal from "@/components/sections/CustomOrderModal";
+import { Star, ShoppingBag, Heart, ArrowRight, ShieldCheck, Truck, RotateCcw, ChevronRight, Gift, Video, Play, Sparkles, Layers, Clock, Globe, PackageCheck } from "lucide-react";
 import { motion } from "framer-motion";
 
 interface Review {
@@ -24,7 +27,14 @@ interface ProductDetailPageClientProps {
 }
 
 export default function ProductDetailPageClient({ product }: ProductDetailPageClientProps) {
+  const router = useRouter();
   const { addItem } = useCart();
+  const orderType: ProductOrderType =
+    product.orderType === "pre_order" || product.orderType === "custom_order"
+      ? product.orderType
+      : "buy_now";
+  const isInternationalShippingAvailable = Boolean(product.isInternationalShippingAvailable);
+  const [customModalOpen, setCustomModalOpen] = useState(false);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [isVideoActive, setIsVideoActive] = useState(false);
   const [selectedSize, setSelectedSize] = useState(product.variants[0]?.size || "");
@@ -85,7 +95,8 @@ export default function ProductDetailPageClient({ product }: ProductDetailPageCl
   // Handle quantity modification
   const handleQtyChange = (val: number) => {
     const newQty = quantity + val;
-    if (newQty >= 1 && newQty <= (selectedVariant?.stock || 10)) {
+    const maxQty = orderType === "pre_order" ? 20 : (selectedVariant?.stock || 10);
+    if (newQty >= 1 && newQty <= maxQty) {
       setQuantity(newQty);
     }
   };
@@ -103,11 +114,16 @@ export default function ProductDetailPageClient({ product }: ProductDetailPageCl
         : undefined;
 
       for (let i = 0; i < quantity; i++) {
-        addItem(product, selectedVariant, giftDetails);
+        addItem({ ...product, orderType }, selectedVariant, giftDetails);
       }
       setAddedToCart(true);
       setTimeout(() => setAddedToCart(false), 2000);
     }
+  };
+
+  const handleBuyNow = () => {
+    handleAddToCart();
+    router.push("/checkout");
   };
 
   // Handle Review Submission
@@ -261,7 +277,7 @@ export default function ProductDetailPageClient({ product }: ProductDetailPageCl
             <div className="absolute top-0 right-0 w-64 h-64 bg-gradient-to-br from-[#FF6B00]/5 to-transparent rounded-bl-full pointer-events-none" />
 
             
-            {/* Meta category/artisan */}
+            {/* Meta category/artisan + Order Type Badge */}
             <div className="flex flex-wrap items-center gap-2.5 font-body text-[11px] uppercase tracking-widest text-[#FF6B00] font-bold">
               <span>{(product.subcategory || product.category)?.replace(/-/g, ' ')}</span>
               {product.region && (
@@ -269,6 +285,20 @@ export default function ProductDetailPageClient({ product }: ProductDetailPageCl
                   <span className="w-1.5 h-1.5 rounded-full bg-stone-300" />
                   <span className="text-stone-500 font-medium">{product.region} origin</span>
                 </>
+              )}
+              <span className="w-1.5 h-1.5 rounded-full bg-stone-300" />
+              {orderType === "pre_order" ? (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px]">
+                  <Clock size={11} /> PRE-ORDER · Made After Order
+                </span>
+              ) : orderType === "custom_order" ? (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-orange-50 text-[#D95D1E] border border-[#D95D1E]/30 text-[10px]">
+                  <Sparkles size={11} /> CUSTOM ORDER · Personalized
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px]">
+                  <PackageCheck size={11} /> Buy Now · Ready to Ship
+                </span>
               )}
             </div>
 
@@ -323,21 +353,94 @@ export default function ProductDetailPageClient({ product }: ProductDetailPageCl
               )}
             </div>
 
-            {/* Short Description & Stock Status */}
+            {/* Short Description & Order-Type Status */}
             <div>
               <p className="font-body text-sm md:text-base text-stone-600 leading-relaxed">
                 {product.shortDescription}
               </p>
-              {((typeof selectedVariant?.stock === "number" && selectedVariant.stock <= 0) || !product.isAvailable) ? (
-                <span className="inline-block mt-2 px-2.5 py-1 rounded-md text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                  Currently Out of Stock
+
+              {/* International Shipping Indicator */}
+              <div className="mt-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium border bg-stone-50 border-stone-200 text-stone-700">
+                <Globe size={14} className={isInternationalShippingAvailable ? "text-emerald-600" : "text-stone-400"} />
+                <span>
+                  {isInternationalShippingAvailable
+                    ? "International Shipping Available"
+                    : "Domestic Shipping Only (India) — International shipping is unavailable for this item"}
                 </span>
-              ) : (typeof selectedVariant?.stock === "number" && selectedVariant.stock <= 5) ? (
-                <span className="inline-block mt-2 px-2.5 py-1 rounded-md text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                  Only {selectedVariant.stock} units remaining in craft batch
-                </span>
-              ) : null}
+              </div>
+
+              {orderType === "buy_now" && (
+                <>
+                  {((typeof selectedVariant?.stock === "number" && selectedVariant.stock <= 0) || !product.isAvailable) ? (
+                    <span className="inline-block mt-2 ml-0 sm:ml-2 px-2.5 py-1 rounded-md text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                      Currently Out of Stock
+                    </span>
+                  ) : (typeof selectedVariant?.stock === "number" && selectedVariant.stock <= 5) ? (
+                    <span className="inline-block mt-2 ml-0 sm:ml-2 px-2.5 py-1 rounded-md text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                      Only {selectedVariant.stock} units remaining in craft batch
+                    </span>
+                  ) : null}
+                </>
+              )}
             </div>
+
+            {/* Pre-Order Manufacturing & Dispatch Notice */}
+            {orderType === "pre_order" && (
+              <div className="p-4 bg-amber-50/70 border border-amber-200 rounded-2xl space-y-2">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-900">
+                  <Clock size={15} className="text-amber-700" />
+                  <span>Crafted After Order Placement</span>
+                </div>
+                <p className="font-body text-xs text-amber-950/80 leading-relaxed">
+                  {product.preOrderDescription ||
+                    "This piece is hand-crafted by our artisans after your order is placed rather than held in ready-to-ship stock."}
+                </p>
+                <div className="flex flex-wrap gap-3 pt-1 text-xs font-semibold text-amber-900">
+                  {product.preOrderManufacturingDays && (
+                    <span className="px-2.5 py-1 rounded-lg bg-white/80 border border-amber-200">
+                      Manufacturing: ~{product.preOrderManufacturingDays} days
+                    </span>
+                  )}
+                  {product.preOrderDispatchDays && (
+                    <span className="px-2.5 py-1 rounded-lg bg-white/80 border border-amber-200">
+                      Estimated Dispatch: ~{product.preOrderDispatchDays} days
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Custom Order Configuration Summary */}
+            {orderType === "custom_order" && (
+              <div className="p-4 bg-[#FFF8F3] border border-[#D95D1E]/25 rounded-2xl space-y-2">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#D95D1E]">
+                  <Sparkles size={15} />
+                  <span>Bespoke Customization Available</span>
+                </div>
+                <p className="font-body text-xs text-stone-700 leading-relaxed">
+                  {product.customizationInstructions ||
+                    "Share your desired dimensions, colours, motifs, or reference photos. Our team will review and send a personalised quotation."}
+                </p>
+                {Array.isArray(product.customizationOptions) && product.customizationOptions.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {product.customizationOptions.map((opt: string) => (
+                      <span
+                        key={opt}
+                        className="px-2.5 py-0.5 rounded-full bg-white border border-[#EADDCF] text-[11px] font-medium text-stone-700"
+                      >
+                        {opt}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-3 pt-1 text-[11px] font-semibold text-stone-600">
+                  <span>Minimum Qty: {product.customMinQuantity || 1}</span>
+                  {product.customEstimatedProductionDays && (
+                    <span>• Est. Production: ~{product.customEstimatedProductionDays} days</span>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Public Special Notes (Storefront Customer Notice) */}
             {product.publicNotes && (
@@ -469,66 +572,132 @@ export default function ProductDetailPageClient({ product }: ProductDetailPageCl
               )}
             </div>
 
-            {/* Add to Cart Actions row */}
-            <div className="flex flex-wrap items-center gap-4 pt-4 border-t border-stone-100">
-              
-              {/* Qty count selector */}
-              <div className="flex items-center border border-stone-200 rounded-xl bg-white p-1">
-                <button
-                  type="button"
-                  onClick={() => handleQtyChange(-1)}
-                  disabled={(typeof selectedVariant?.stock === "number" && selectedVariant.stock <= 0) || !product.isAvailable}
-                  className="w-8 h-8 font-body font-bold flex items-center justify-center hover:bg-stone-50 rounded-lg cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
-                >
-                  -
-                </button>
-                <span className="w-10 text-center font-body text-sm font-semibold">{quantity}</span>
-                <button
-                  type="button"
-                  onClick={() => handleQtyChange(1)}
-                  disabled={(typeof selectedVariant?.stock === "number" && selectedVariant.stock <= 0) || !product.isAvailable}
-                  className="w-8 h-8 font-body font-bold flex items-center justify-center hover:bg-stone-50 rounded-lg cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
-                >
-                  +
-                </button>
-              </div>
-
-              {/* Add to Cart Button */}
-              {(() => {
-                const isOutOfStock =
-                  (typeof selectedVariant?.stock === "number" && selectedVariant.stock <= 0) ||
-                  !product.isAvailable;
-                return (
+            {/* Order Action Row */}
+            <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-stone-100">
+              {orderType === "custom_order" ? (
+                <>
                   <button
                     type="button"
-                    onClick={handleAddToCart}
-                    disabled={isOutOfStock}
-                    className={`flex-1 min-w-[180px] py-3.5 rounded-xl font-body text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2.5 shadow-md transition-all ${
-                      isOutOfStock
-                        ? "bg-stone-200 text-stone-500 cursor-not-allowed shadow-none"
-                        : addedToCart
-                        ? "bg-emerald-600 text-white shadow-emerald-600/10 scale-[1.02] cursor-pointer"
-                        : "bg-[#111111] text-white hover:bg-[#FF6B00] shadow-black/10 hover:shadow-[#FF6B00]/10 cursor-pointer"
-                    }`}
+                    onClick={() => setCustomModalOpen(true)}
+                    className="flex-1 min-w-[200px] py-3.5 px-6 rounded-xl font-body text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2.5 shadow-md bg-[#D95D1E] hover:bg-[#BF4E15] text-white transition-all cursor-pointer"
                   >
-                    <ShoppingBag size={14} />
-                    {isOutOfStock ? "Out of Stock" : addedToCart ? "Added To Cart!" : "Add to Cart"}
+                    <Sparkles size={14} />
+                    Request Customization
                   </button>
-                );
-              })()}
+                  <button
+                    onClick={() => setWishlistAdded(!wishlistAdded)}
+                    className={`w-12 h-12 rounded-xl flex items-center justify-center border cursor-pointer transition-all duration-300 ${
+                      wishlistAdded
+                        ? "bg-red-50 border-red-200 text-red-500"
+                        : "bg-white border-stone-200 text-stone-500 hover:text-red-500 hover:border-red-200"
+                    }`}
+                    title="Add to Wishlist"
+                  >
+                    <Heart size={18} fill={wishlistAdded ? "currentColor" : "none"} />
+                  </button>
+                </>
+              ) : (
+                <>
+                  {/* Qty count selector */}
+                  <div className="flex items-center border border-stone-200 rounded-xl bg-white p-1">
+                    <button
+                      type="button"
+                      onClick={() => handleQtyChange(-1)}
+                      disabled={
+                        orderType === "buy_now" &&
+                        ((typeof selectedVariant?.stock === "number" && selectedVariant.stock <= 0) ||
+                          !product.isAvailable)
+                      }
+                      className="w-8 h-8 font-body font-bold flex items-center justify-center hover:bg-stone-50 rounded-lg cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                    >
+                      -
+                    </button>
+                    <span className="w-10 text-center font-body text-sm font-semibold">{quantity}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleQtyChange(1)}
+                      disabled={
+                        orderType === "buy_now" &&
+                        ((typeof selectedVariant?.stock === "number" && selectedVariant.stock <= 0) ||
+                          !product.isAvailable)
+                      }
+                      className="w-8 h-8 font-body font-bold flex items-center justify-center hover:bg-stone-50 rounded-lg cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                    >
+                      +
+                    </button>
+                  </div>
 
-              {/* Wishlist Button */}
-              <button
-                onClick={() => setWishlistAdded(!wishlistAdded)}
-                className={`w-12 h-12 rounded-xl flex items-center justify-center border cursor-pointer transition-all duration-300 ${
-                  wishlistAdded 
-                    ? "bg-red-50 border-red-200 text-red-500" 
-                    : "bg-white border-stone-200 text-stone-500 hover:text-red-500 hover:border-red-200"
-                }`}
-                title="Add to Wishlist"
-              >
-                <Heart size={18} fill={wishlistAdded ? "currentColor" : "none"} />
-              </button>
+                  {orderType === "pre_order" ? (
+                    <button
+                      type="button"
+                      onClick={handleAddToCart}
+                      disabled={product.preOrderEnabled === false}
+                      className={`flex-1 min-w-[180px] py-3.5 rounded-xl font-body text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2.5 shadow-md transition-all ${
+                        product.preOrderEnabled === false
+                          ? "bg-stone-200 text-stone-500 cursor-not-allowed shadow-none"
+                          : addedToCart
+                          ? "bg-emerald-600 text-white shadow-emerald-600/10 cursor-pointer"
+                          : "bg-[#D95D1E] text-white hover:bg-[#BF4E15] cursor-pointer"
+                      }`}
+                    >
+                      <Clock size={14} />
+                      {product.preOrderEnabled === false
+                        ? "Pre-Orders Paused"
+                        : addedToCart
+                        ? "Added Pre-Order to Cart!"
+                        : "Pre-Order Now"}
+                    </button>
+                  ) : (
+                    (() => {
+                      const isOutOfStock =
+                        (typeof selectedVariant?.stock === "number" && selectedVariant.stock <= 0) ||
+                        !product.isAvailable;
+                      return (
+                        <>
+                          <button
+                            type="button"
+                            onClick={handleAddToCart}
+                            disabled={isOutOfStock}
+                            className={`flex-1 min-w-[150px] py-3.5 rounded-xl font-body text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2 shadow-md transition-all ${
+                              isOutOfStock
+                                ? "bg-stone-200 text-stone-500 cursor-not-allowed shadow-none"
+                                : addedToCart
+                                ? "bg-emerald-600 text-white shadow-emerald-600/10 scale-[1.02] cursor-pointer"
+                                : "bg-[#111111] text-white hover:bg-[#FF6B00] shadow-black/10 hover:shadow-[#FF6B00]/10 cursor-pointer"
+                            }`}
+                          >
+                            <ShoppingBag size={14} />
+                            {isOutOfStock ? "Out of Stock" : addedToCart ? "Added To Cart!" : "Add to Cart"}
+                          </button>
+                          {!isOutOfStock && (
+                            <button
+                              type="button"
+                              onClick={handleBuyNow}
+                              className="py-3.5 px-5 rounded-xl font-body text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-1.5 bg-[#D95D1E] hover:bg-[#BF4E15] text-white shadow-md transition-all cursor-pointer"
+                            >
+                              <span>Buy Now</span>
+                              <ArrowRight size={14} />
+                            </button>
+                          )}
+                        </>
+                      );
+                    })()
+                  )}
+
+                  {/* Wishlist Button */}
+                  <button
+                    onClick={() => setWishlistAdded(!wishlistAdded)}
+                    className={`w-12 h-12 rounded-xl flex items-center justify-center border cursor-pointer transition-all duration-300 ${
+                      wishlistAdded
+                        ? "bg-red-50 border-red-200 text-red-500"
+                        : "bg-white border-stone-200 text-stone-500 hover:text-red-500 hover:border-red-200"
+                    }`}
+                    title="Add to Wishlist"
+                  >
+                    <Heart size={18} fill={wishlistAdded ? "currentColor" : "none"} />
+                  </button>
+                </>
+              )}
             </div>
 
             {/* Guarantees Badges */}
@@ -870,6 +1039,14 @@ export default function ProductDetailPageClient({ product }: ProductDetailPageCl
         </div>
 
       </div>
+
+      {orderType === "custom_order" && (
+        <CustomOrderModal
+          isOpen={customModalOpen}
+          onClose={() => setCustomModalOpen(false)}
+          product={product}
+        />
+      )}
     </div>
   );
 }

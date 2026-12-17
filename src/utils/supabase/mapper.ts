@@ -1,4 +1,4 @@
-import type { Product, BlogPost } from "@/types";
+import type { Product, BlogPost, ProductOrderType } from "@/types";
 
 export function mapSupabaseProductToFrontend(sbProduct: any): Product {
   // Canonical discount price resolution:
@@ -31,6 +31,22 @@ export function mapSupabaseProductToFrontend(sbProduct: any): Product {
   } else if (sbProduct.specifications && typeof sbProduct.specifications === "object") {
     specs = Object.entries(sbProduct.specifications).map(([key, value]) => ({ key, value: String(value) }));
   }
+
+  const rawOrderType = sbProduct.order_type;
+  const orderType: ProductOrderType =
+    rawOrderType === "pre_order" || rawOrderType === "custom_order" ? rawOrderType : "buy_now";
+
+  const isInternationalShippingAvailable = Boolean(sbProduct.is_international_shipping_available);
+
+  let customizationOptions: string[] = [];
+  if (Array.isArray(sbProduct.customization_options)) {
+    customizationOptions = sbProduct.customization_options.map((o: any) => String(o)).filter(Boolean);
+  }
+
+  // Buy Now requires stock > 0; Pre-Order and Custom Order are made after order/request
+  const isAvailable =
+    sbProduct.status === "published" &&
+    (orderType === "buy_now" ? Number(sbProduct.stock || 0) > 0 : true);
 
   return {
     id: sbProduct.id,
@@ -68,9 +84,34 @@ export function mapSupabaseProductToFrontend(sbProduct: any): Product {
         }))
       : [{ id: sbProduct.id, stock: sbProduct.stock, price: sbProduct.price }], // Fallback for stock
     tags: sbProduct.featured ? (["featured"] as any) : [],
-    isAvailable: sbProduct.status === "published" && sbProduct.stock > 0,
+    isAvailable,
     isFeatured: sbProduct.featured,
     createdAt: sbProduct.created_at,
+    orderType,
+    isInternationalShippingAvailable,
+    preOrderEnabled: orderType === "pre_order" || Boolean(sbProduct.pre_order_enabled),
+    preOrderManufacturingDays:
+      typeof sbProduct.pre_order_manufacturing_days === "number"
+        ? sbProduct.pre_order_manufacturing_days
+        : undefined,
+    preOrderDispatchDays:
+      typeof sbProduct.pre_order_dispatch_days === "number"
+        ? sbProduct.pre_order_dispatch_days
+        : undefined,
+    preOrderDescription: sbProduct.pre_order_description || undefined,
+    customOrderEnabled: orderType === "custom_order" || Boolean(sbProduct.custom_order_enabled),
+    customizationInstructions: sbProduct.customization_instructions || undefined,
+    customizationOptions,
+    allowReferenceImage:
+      sbProduct.allow_reference_image !== undefined ? Boolean(sbProduct.allow_reference_image) : true,
+    customMinQuantity:
+      typeof sbProduct.custom_min_quantity === "number" && sbProduct.custom_min_quantity >= 1
+        ? sbProduct.custom_min_quantity
+        : 1,
+    customEstimatedProductionDays:
+      typeof sbProduct.custom_estimated_production_days === "number"
+        ? sbProduct.custom_estimated_production_days
+        : undefined,
   };
 }
 

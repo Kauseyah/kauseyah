@@ -28,6 +28,12 @@ import {
 } from "lucide-react";
 import { createProduct, createProductVideoUploadUrl } from "@/app/actions/product-actions";
 import { createClient } from "@/utils/supabase/client";
+import ProductOrderConfigSection, {
+  DEFAULT_PRODUCT_ORDER_CONFIG,
+  orderConfigFromProduct,
+  appendOrderConfigToFormData,
+  type ProductOrderConfigState,
+} from "@/components/admin/ProductOrderConfigSection";
 import toast from "react-hot-toast";
 
 interface VariantItem {
@@ -185,6 +191,9 @@ function AddProductForm() {
   // Variant State
   const [variantItems, setVariantItems] = useState<VariantItem[]>([]);
   const [customSizeInput, setCustomSizeInput] = useState("");
+  const [orderConfig, setOrderConfig] = useState<ProductOrderConfigState>(
+    DEFAULT_PRODUCT_ORDER_CONFIG
+  );
 
   // Auto-generate slug when typing name if not duplicating
   const handleNameChange = (val: string) => {
@@ -449,6 +458,7 @@ function AddProductForm() {
       setSeoTitle(data.seo_title || "");
       setSeoDescription(data.seo_description || "");
       setFeatured(false);
+      setOrderConfig(orderConfigFromProduct(data));
 
       // CRITICAL DUPLICATE CONSTRAINTS:
       // Status strictly set to 'draft', stock reset to 0
@@ -570,6 +580,9 @@ function AddProductForm() {
     // Video handling: ONLY send storage URL references. Raw video binary is never sent in product create!
     if (videoUrl) formData.set("video_url", videoUrl);
     if (videoPosterUrl) formData.set("video_poster_url", videoPosterUrl);
+
+    // Order Type, Pre-Order, Custom Order & International Shipping
+    appendOrderConfigToFormData(formData, orderConfig);
 
     try {
       const result = await createProduct(formData);
@@ -1142,6 +1155,9 @@ function AddProductForm() {
                 </div>
               </div>
             </div>
+
+            {/* Order Type & International Shipping */}
+            <ProductOrderConfigSection config={orderConfig} onChange={setOrderConfig} />
 
             {/* 6. Variant Matrix (Colour & Size Combinations) */}
             <div className="bg-slate-900 rounded-2xl border border-slate-800 shadow-sm p-6 sm:p-8 space-y-6">

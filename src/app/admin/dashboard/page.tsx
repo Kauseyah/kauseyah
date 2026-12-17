@@ -24,15 +24,37 @@ export default async function AdminDashboard() {
     { count: usersCount }, 
     { data: paidOrders },
     { data: recentOrders },
-    { data: recentCustomers }
+    { data: recentCustomers },
+    allOrdersRes,
+    customRequestsRes,
   ] = await Promise.all([
     supabaseAdmin.from('products').select('*', { count: 'exact', head: true }),
     supabaseAdmin.from('orders').select('*', { count: 'exact', head: true }),
     supabaseAdmin.from('profiles').select('*', { count: 'exact', head: true }).neq('role', 'admin'),
     supabaseAdmin.from('orders').select('total_amount').eq('payment_status', 'paid'),
     supabaseAdmin.from('orders').select('*').order('created_at', { ascending: false }).limit(5),
-    supabaseAdmin.from('profiles').select('*').neq('role', 'admin').order('created_at', { ascending: false }).limit(4)
+    supabaseAdmin.from('profiles').select('*').neq('role', 'admin').order('created_at', { ascending: false }).limit(4),
+    supabaseAdmin.from('orders').select('id, order_type, order_status, shipping_scope'),
+    supabaseAdmin.from('custom_order_requests').select('id, status'),
   ]);
+
+  const allOrders = allOrdersRes.data || [];
+  const customRequests = customRequestsRes.data || [];
+  const buyNowOrdersCount = allOrders.filter((o: any) => (o.order_type || "buy_now") === "buy_now").length;
+  const preOrdersCount = allOrders.filter((o: any) => o.order_type === "pre_order").length;
+  const mixedOrdersCount = allOrders.filter((o: any) => o.order_type === "mixed").length;
+  const manufacturingInProgressCount = allOrders.filter((o: any) => o.order_status === "manufacturing").length;
+  const awaitingDispatchCount = allOrders.filter((o: any) =>
+    ["confirmed", "processing", "ready_for_dispatch"].includes(o.order_status)
+  ).length;
+  const internationalOrdersCount = allOrders.filter((o: any) => o.shipping_scope === "international").length;
+  const completedOrdersCount = allOrders.filter((o: any) => o.order_status === "delivered").length;
+
+  const totalCustomRequestsCount = customRequests.length;
+  const pendingQuotationsCount = customRequests.filter((r: any) =>
+    ["request_received", "under_review"].includes(r.status)
+  ).length;
+  const awaitingApprovalCount = customRequests.filter((r: any) => r.status === "quotation_sent").length;
 
   const totalRevenue = paidOrders?.reduce((sum, order) => sum + (Number(order.total_amount) || 0), 0) || 0;
 
@@ -123,6 +145,50 @@ export default async function AdminDashboard() {
           </div>
         </Link>
         
+      </div>
+
+      {/* Order Type & Fulfillment Analytics */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+        <Link href="/admin/orders?filter=buy_now" className="bg-slate-900 p-4 rounded-xl border border-slate-800 hover:border-slate-700 transition-colors">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Buy Now Orders</span>
+          <span className="text-2xl font-bold text-white mt-1 block">{buyNowOrdersCount}</span>
+        </Link>
+        <Link href="/admin/orders?filter=pre_order" className="bg-slate-900 p-4 rounded-xl border border-slate-800 hover:border-slate-700 transition-colors">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400 block">Pre-Orders</span>
+          <span className="text-2xl font-bold text-white mt-1 block">{preOrdersCount}</span>
+        </Link>
+        <Link href="/admin/custom-orders" className="bg-slate-900 p-4 rounded-xl border border-slate-800 hover:border-slate-700 transition-colors">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-orange-400 block">Custom Requests</span>
+          <span className="text-2xl font-bold text-white mt-1 block">{totalCustomRequestsCount}</span>
+        </Link>
+        <Link href="/admin/orders?filter=mixed" className="bg-slate-900 p-4 rounded-xl border border-slate-800 hover:border-slate-700 transition-colors">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-purple-400 block">Mixed Orders</span>
+          <span className="text-2xl font-bold text-white mt-1 block">{mixedOrdersCount}</span>
+        </Link>
+        <Link href="/admin/orders?filter=international" className="bg-slate-900 p-4 rounded-xl border border-slate-800 hover:border-slate-700 transition-colors">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-sky-400 block">International Orders</span>
+          <span className="text-2xl font-bold text-white mt-1 block">{internationalOrdersCount}</span>
+        </Link>
+        <div className="bg-slate-900 p-4 rounded-xl border border-slate-800">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Manufacturing Active</span>
+          <span className="text-2xl font-bold text-white mt-1 block">{manufacturingInProgressCount}</span>
+        </div>
+        <Link href="/admin/custom-orders?status=request_received" className="bg-slate-900 p-4 rounded-xl border border-slate-800 hover:border-slate-700 transition-colors">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Pending Quotations</span>
+          <span className="text-2xl font-bold text-white mt-1 block">{pendingQuotationsCount}</span>
+        </Link>
+        <Link href="/admin/custom-orders?status=quotation_sent" className="bg-slate-900 p-4 rounded-xl border border-slate-800 hover:border-slate-700 transition-colors">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Awaiting Approval</span>
+          <span className="text-2xl font-bold text-white mt-1 block">{awaitingApprovalCount}</span>
+        </Link>
+        <Link href="/admin/orders?filter=processing" className="bg-slate-900 p-4 rounded-xl border border-slate-800 hover:border-slate-700 transition-colors">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Awaiting Dispatch</span>
+          <span className="text-2xl font-bold text-white mt-1 block">{awaitingDispatchCount}</span>
+        </Link>
+        <Link href="/admin/orders?filter=completed" className="bg-slate-900 p-4 rounded-xl border border-slate-800 hover:border-slate-700 transition-colors">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400 block">Completed Orders</span>
+          <span className="text-2xl font-bold text-white mt-1 block">{completedOrdersCount}</span>
+        </Link>
       </div>
 
       {/* Main Content Area */}

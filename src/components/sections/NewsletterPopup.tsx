@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Feather, Sparkles, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 import { subscribeToNewsletter } from "@/app/actions/newsletter-actions";
@@ -48,6 +48,15 @@ export default function NewsletterPopup() {
     return () => clearTimeout(timer);
   }, []);
 
+  const handleClose = useCallback(() => {
+    setIsOpen(false);
+    try {
+      localStorage.setItem(POPUP_DISMISSED_KEY, String(Date.now()));
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
+
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -57,16 +66,7 @@ export default function NewsletterPopup() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen]);
-
-  const handleClose = () => {
-    setIsOpen(false);
-    try {
-      localStorage.setItem(POPUP_DISMISSED_KEY, String(Date.now()));
-    } catch {
-      // Ignore storage access errors
-    }
-  };
+  }, [isOpen, handleClose]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

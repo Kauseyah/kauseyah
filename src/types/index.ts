@@ -8,6 +8,31 @@ export type ProductCategory =
   | "tribal-crafts"
   | "upcycled-waste";
 
+export type ProductOrderType = "buy_now" | "pre_order" | "custom_order";
+
+export type OrderShippingScope = "domestic" | "international";
+
+export type PaymentPolicy =
+  | "full_upfront"
+  | "advance_balance"
+  | "after_confirmation"
+  | "quotation_based";
+
+export type CustomOrderStatus =
+  | "request_received"
+  | "under_review"
+  | "quotation_sent"
+  | "customer_approved"
+  | "payment_pending"
+  | "confirmed"
+  | "in_production"
+  | "quality_check"
+  | "shipped"
+  | "delivered"
+  | "rejected"
+  | "cancelled"
+  | "on_hold";
+
 export type ProductTag =
   | "handmade"
   | "eco-friendly"
@@ -79,6 +104,19 @@ export interface Product {
   rating?: number;
   reviewsCount?: number;
   reviews?: Review[];
+  // Order Type & International Shipping Configuration
+  orderType?: ProductOrderType;
+  isInternationalShippingAvailable?: boolean;
+  preOrderEnabled?: boolean;
+  preOrderManufacturingDays?: number;
+  preOrderDispatchDays?: number;
+  preOrderDescription?: string;
+  customOrderEnabled?: boolean;
+  customizationInstructions?: string;
+  customizationOptions?: string[];
+  allowReferenceImage?: boolean;
+  customMinQuantity?: number;
+  customEstimatedProductionDays?: number;
 }
 
 // ─── Collection Types ─────────────────────────────────────────────────────────
@@ -134,12 +172,48 @@ export interface Cart {
 // ─── Order Types ──────────────────────────────────────────────────────────────
 
 export type OrderStatus =
+  | "new"
   | "pending"
   | "confirmed"
   | "processing"
+  | "manufacturing"
+  | "quality_check"
+  | "ready_for_dispatch"
   | "shipped"
   | "delivered"
-  | "cancelled";
+  | "cancelled"
+  | "failed_inventory";
+
+export interface CustomOrderRequest {
+  id: string;
+  requestNumber: string;
+  customerId?: string | null;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  productId: string;
+  productNameSnapshot: string;
+  quantity: number;
+  customizationDescription: string;
+  preferredSize?: string | null;
+  preferredColor?: string | null;
+  preferredDesign?: string | null;
+  preferredMaterial?: string | null;
+  otherSpecifications?: string | null;
+  referenceImages: string[];
+  destinationCountry: string;
+  isInternational: boolean;
+  status: CustomOrderStatus;
+  quotationAmount?: number | null;
+  quotationCurrency: string;
+  quotationValidUntil?: string | null;
+  estimatedProductionDays?: number | null;
+  quotationNotes?: string | null;
+  customerApprovedAt?: string | null;
+  linkedOrderId?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface Order {
   id: string;

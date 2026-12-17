@@ -22,7 +22,10 @@ export async function POST(req: Request) {
       .update(body.toString())
       .digest("hex");
 
-    const isAuthentic = expectedSignature === razorpay_signature;
+    const sigBuf = Buffer.from(String(razorpay_signature), "utf8");
+    const expBuf = Buffer.from(expectedSignature, "utf8");
+    const isAuthentic =
+      sigBuf.length === expBuf.length && crypto.timingSafeEqual(sigBuf, expBuf);
 
     if (isAuthentic) {
       // Payment is valid

@@ -24,6 +24,12 @@ import {
 } from "lucide-react";
 import { updateProduct, createProductVideoUploadUrl } from "@/app/actions/product-actions";
 import { createClient } from "@/utils/supabase/client";
+import ProductOrderConfigSection, {
+  DEFAULT_PRODUCT_ORDER_CONFIG,
+  orderConfigFromProduct,
+  appendOrderConfigToFormData,
+  type ProductOrderConfigState,
+} from "@/components/admin/ProductOrderConfigSection";
 import toast from "react-hot-toast";
 
 interface VariantItem {
@@ -173,6 +179,9 @@ export default function EditProductPage() {
   const [compareAtPrice, setCompareAtPrice] = useState("");
   const [parentStock, setParentStock] = useState<number>(0);
   const [variantItems, setVariantItems] = useState<VariantItem[]>([]);
+  const [orderConfig, setOrderConfig] = useState<ProductOrderConfigState>(
+    DEFAULT_PRODUCT_ORDER_CONFIG
+  );
 
   useEffect(() => {
     const fetchData = async () => {
@@ -216,6 +225,7 @@ export default function EditProductPage() {
           setSeoTitle(prod.seo_title || "");
           setSeoDescription(prod.seo_description || "");
           setParentStock(typeof prod.stock === "number" ? Math.max(0, prod.stock) : 0);
+          setOrderConfig(orderConfigFromProduct(prod));
 
           if (prod.images && Array.isArray(prod.images)) {
             setExistingImages(prod.images);
@@ -537,6 +547,9 @@ export default function EditProductPage() {
       if (videoUrl) formData.set("video_url", videoUrl);
       if (videoPosterUrl) formData.set("video_poster_url", videoPosterUrl);
     }
+
+    // Order Type, Pre-Order, Custom Order & International Shipping
+    appendOrderConfigToFormData(formData, orderConfig);
 
     try {
       const result = await updateProduct(id, formData);
@@ -1067,6 +1080,9 @@ export default function EditProductPage() {
                 />
               </div>
             </div>
+
+            {/* Order Type & International Shipping */}
+            <ProductOrderConfigSection config={orderConfig} onChange={setOrderConfig} />
 
             {/* 6. Variant Matrix */}
             <div className="bg-slate-900 rounded-2xl border border-slate-800 shadow-sm p-6 sm:p-8 space-y-6">

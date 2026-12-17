@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { ArrowLeft, Package, User, CreditCard, Truck, Gift } from "lucide-react";
+import { ArrowLeft, Package, User, CreditCard, Truck, Gift, Clock, Globe, History } from "lucide-react";
 import Link from "next/link";
 import UpdateStatusForm from "./UpdateStatusForm";
 
@@ -41,6 +41,19 @@ export default async function OrderDetails({ params }: { params: Promise<{ id: s
     .select("*, product:products(name, images)")
     .eq("order_id", id);
 
+  // Fetch Status History (best-effort if Phase 2 migration applied)
+  let history: any[] = [];
+  try {
+    const { data: histRows } = await supabase
+      .from("order_status_history")
+      .select("*")
+      .eq("order_id", id)
+      .order("created_at", { ascending: false });
+    history = histRows || [];
+  } catch {
+    history = [];
+  }
+
   // Derive order-level gift packaging charge from verified item-level variant_details
   const totalGiftCharge = items?.reduce((sum, item) => {
     const isGift = Boolean(item.variant_details?.is_gift);
@@ -64,15 +77,24 @@ export default async function OrderDetails({ params }: { params: Promise<{ id: s
           <ArrowLeft size={20} />
         </Link>
         <div>
-          <h1 className="text-2xl font-bold font-sans text-white tracking-tight flex items-center gap-3">
+          <h1 className="text-2xl font-bold font-sans text-white tracking-tight flex flex-wrap items-center gap-3">
             Order #{order.id.split('-')[0]}
+            <span className="px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider bg-slate-900 text-orange-300 border border-orange-500/30">
+              {(order.order_type || "buy_now").replace(/_/g, " ")}
+            </span>
+            <span className="px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider bg-slate-900 text-slate-300 border border-slate-700 inline-flex items-center gap-1">
+              <Globe size={11} />
+              {order.shipping_scope === "international"
+                ? `International (${order.destination_country || "INTL"})`
+                : `Domestic (${order.destination_country || "IN"})`}
+            </span>
             <span className={`px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider
               ${order.order_status === 'processing' ? 'bg-blue-900/30 text-blue-400 border border-blue-500/30' : ''}
               ${order.order_status === 'shipped' ? 'bg-purple-900/30 text-purple-400 border border-purple-500/30' : ''}
               ${order.order_status === 'delivered' ? 'bg-emerald-900/30 text-emerald-400 border border-emerald-500/30' : ''}
               ${order.order_status === 'cancelled' ? 'bg-red-900/30 text-red-400 border border-red-900/50' : ''}
             `}>
-              {order.order_status}
+              {String(order.order_status).replace(/_/g, " ")}
             </span>
           </h1>
           <p className="mt-1 text-sm text-slate-400">
@@ -114,6 +136,20 @@ export default async function OrderDetails({ params }: { params: Promise<{ id: s
                           <h3>{item.product?.name || 'Unknown Product'}</h3>
                           <p className="ml-4 text-[#FF6B00]">₹{item.price_at_time}</p>
                         </div>
+                        {(item.order_type || item.variant_details?.order_type) === "pre_order" && (
+                          <div className="mt-1 inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-amber-950/40 border border-amber-500/30 text-amber-300 text-[11px] font-semibold">
+                            <Clock size={12} />
+                            <span>
+                              Pre-Order
+                              {(item.manufacturing_days_snapshot || item.variant_details?.manufacturing_days)
+                                ? ` · Mfg ~${item.manufacturing_days_snapshot || item.variant_details?.manufacturing_days}d`
+                                : ""}
+                              {(item.dispatch_days_snapshot || item.variant_details?.dispatch_days)
+                                ? ` · Dispatch ~${item.dispatch_days_snapshot || item.variant_details?.dispatch_days}d`
+                                : ""}
+                            </span>
+                          </div>
+                        )}
                         {item.variant_details && (
                           <div className="mt-1 flex items-center gap-2 text-sm font-medium text-slate-400">
                             {item.variant_details.color && (
@@ -220,7 +256,7 @@ export default async function OrderDetails({ params }: { params: Promise<{ id: s
           </div>
         </div>
 
-        {/* Right Column: Status */}
+        {/* Right Column: Status & History */}
         <div className="space-y-6">
 
           {/* Update Status Form */}
@@ -230,6 +266,32 @@ export default async function OrderDetails({ params }: { params: Promise<{ id: s
               Manage Status
             </h2>
             <UpdateStatusForm order={order} />
+          </div>
+
+          {/* Order Status History */}
+          <div className="bg-slate-900 rounded-xl border border-slate-800 shadow-sm p-6 space-y-3">
+            <h2 className="text-base font-semibold text-white flex items-center gap-2">
+              <History size={16} className="text-slate-500" />
+              Status History
+            </h2>
+            {history.length > 0 ? (
+              <div className="space-y-2">
+                {history.map((h: any) => (
+                  <div key={h.id} className="text-xs bg-slate-950 border border-slate-800 rounded-lg p-3">
+                    <div className="font-bold text-white uppercase">
+                      {h.previous_status ? `${h.previous_status} → ` : ""}
+                      {h.new_status}
+                    </div>
+                    {h.notes && <p className="text-slate-400 mt-0.5">{h.notes}</p>}
+                    <span className="text-[11px] text-slate-500 block mt-1">
+                      {new Date(h.created_at).toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500">No status transitions recorded yet.</p>
+            )}
           </div>
 
         </div>

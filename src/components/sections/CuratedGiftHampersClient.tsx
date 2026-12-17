@@ -131,11 +131,11 @@ export default function CuratedGiftHampersClient({ hampers }: { hampers: any[] }
                 Handcrafted Pooja Hamper
               </h3>
               <p className="font-body text-xs sm:text-[13px] text-white/95 font-light leading-relaxed mb-3">
-                A beautifully packed pooja hamper, with a sweet handwritten note on our Sal leaf, requested by the client 🪷
+                Bringing conscious gifting to your celebrations through thoughtfully curated hampers and crafts made by women artisans.
               </p>
-              <p className="font-body text-[11px] sm:text-xs text-white/80 font-light leading-relaxed mb-4">
+              {/* <p className="font-body text-[11px] sm:text-xs text-white/80 font-light leading-relaxed mb-4">
                 So happy to see these beautiful hampers packed and ready to leave for their new homes. Thank you to everyone who chose Kauseyah and trusted us to be a small part of your celebrations. 🪷
-              </p>
+              </p> */}
 
               <div className="inline-flex items-center gap-2 bg-[#851A36] text-white px-3.5 py-1.5 rounded-sm font-body text-[10px] uppercase tracking-wider font-semibold shadow-md">
                 <Sparkles size={11} className="text-[#D4A359]" />

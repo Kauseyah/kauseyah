@@ -4,6 +4,7 @@ import { createClient } from "@/utils/supabase/server";
 import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { productOrderConfigSchema } from "@/lib/order-management-schemas";
 
 // Helper to ensure user is admin and return the admin client
 async function getAdminClient() {
@@ -89,6 +90,89 @@ async function uploadAndOrderProductImages(
     : [...cleanExisting, ...remainingNewUrls];
 }
 
+function parseOptionalPositiveInt(raw: FormDataEntryValue | null): number | null {
+  if (typeof raw !== "string" || raw.trim() === "") return null;
+  const num = parseInt(raw, 10);
+  return Number.isNaN(num) ? null : num;
+}
+
+/**
+ * Parses and validates product order type, pre-order, custom-order, and
+ * international shipping fields from FormData using productOrderConfigSchema.
+ */
+function parseAndValidateOrderConfig(formData: FormData) {
+  const rawOrderType = ((formData.get("order_type") as string) || "buy_now").trim();
+  const rawOptions = (formData.get("customization_options") as string) || "[]";
+  let parsedOptions: string[] = [];
+  try {
+    const json = JSON.parse(rawOptions);
+    if (Array.isArray(json)) {
+      parsedOptions = json.map((v) => String(v).trim()).filter(Boolean);
+    }
+  } catch {
+    parsedOptions = rawOptions
+      .split(",")
+      .map((v) => v.trim())
+      .filter(Boolean);
+  }
+
+  const candidate = {
+    order_type: rawOrderType,
+    is_international_shipping_available:
+      formData.get("is_international_shipping_available") === "true",
+    pre_order_enabled:
+      rawOrderType === "pre_order" ? formData.get("pre_order_enabled") !== "false" : false,
+    pre_order_manufacturing_days: parseOptionalPositiveInt(
+      formData.get("pre_order_manufacturing_days")
+    ),
+    pre_order_dispatch_days: parseOptionalPositiveInt(
+      formData.get("pre_order_dispatch_days")
+    ),
+    pre_order_description:
+      (formData.get("pre_order_description") as string)?.trim() || null,
+    custom_order_enabled:
+      rawOrderType === "custom_order" ? formData.get("custom_order_enabled") !== "false" : false,
+    customization_instructions:
+      (formData.get("customization_instructions") as string)?.trim() || null,
+    customization_options: parsedOptions,
+    allow_reference_image: formData.get("allow_reference_image") !== "false",
+    custom_min_quantity:
+      parseOptionalPositiveInt(formData.get("custom_min_quantity")) ?? 1,
+    custom_estimated_production_days: parseOptionalPositiveInt(
+      formData.get("custom_estimated_production_days")
+    ),
+  };
+
+  const parsed = productOrderConfigSchema.safeParse(candidate);
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
+    throw new Error(firstIssue?.message || "Invalid product order configuration.");
+  }
+
+  return parsed.data;
+}
+
+function isMissingPhase2OrderColumnError(dbErrorMessage: string): boolean {
+  const lower = dbErrorMessage.toLowerCase();
+  return (
+    lower.includes("order_type") ||
+    lower.includes("is_international_shipping_available") ||
+    lower.includes("pre_order_") ||
+    lower.includes("custom_order_") ||
+    lower.includes("customization_") ||
+    lower.includes("allow_reference_image") ||
+    lower.includes("custom_min_quantity") ||
+    lower.includes("custom_estimated_production_days")
+  );
+}
+
+function formatSchemaDependencyError(dbErrorMessage: string): string {
+  if (isMissingPhase2OrderColumnError(dbErrorMessage)) {
+    return `Database schema is missing Phase 2 order-type columns (${dbErrorMessage}). Apply supabase/migrations/20261217_order_types_custom_orders_and_shipping.sql after approval before saving order-type fields.`;
+  }
+  return `Database error: ${dbErrorMessage}`;
+}
+
 const productSchema = z.object({
   name: z.string().min(1, "Name is required"),
   slug: z.string().min(1, "Slug is required"),
@@ -158,6 +242,7 @@ export async function createProduct(formData: FormData) {
     };
 
     const validatedData = productSchema.parse(data);
+    const validatedOrderConfig = parseAndValidateOrderConfig(formData);
 
     // Parse variants if provided
     const rawVariants = formData.get("variants") as string;
@@ -284,23 +369,43 @@ export async function createProduct(formData: FormData) {
     }
 
     // Insert Product Record
-    const productInsert: any = {
+    const legacyInsert: any = {
       ...validatedData,
       images: imageUrls.length > 0 ? imageUrls : [],
     };
-    
+
     if (variants && variants.length > 0) {
-      productInsert.variants = variants;
+      legacyInsert.variants = variants;
     }
 
-    const { data: createdProduct, error: insertError } = await adminClient
+    const productInsert: any = {
+      ...legacyInsert,
+      ...validatedOrderConfig,
+    };
+
+    let { data: createdProduct, error: insertError } = await adminClient
       .from("products")
       .insert([productInsert])
       .select("id, slug")
       .single();
 
+    if (
+      insertError &&
+      isMissingPhase2OrderColumnError(insertError.message) &&
+      validatedOrderConfig.order_type === "buy_now" &&
+      !validatedOrderConfig.is_international_shipping_available
+    ) {
+      const retry = await adminClient
+        .from("products")
+        .insert([legacyInsert])
+        .select("id, slug")
+        .single();
+      createdProduct = retry.data;
+      insertError = retry.error;
+    }
+
     if (insertError) {
-      throw new Error(`Database error: ${insertError.message}`);
+      throw new Error(formatSchemaDependencyError(insertError.message));
     }
 
     revalidatePath("/admin/products");
@@ -357,6 +462,7 @@ export async function updateProduct(id: string, formData: FormData) {
     }
 
     const validatedData = productSchema.parse(data);
+    const validatedOrderConfig = parseAndValidateOrderConfig(formData);
 
     // Parse variants if provided
     const rawVariants = formData.get("variants") as string;
@@ -472,6 +578,7 @@ export async function updateProduct(id: string, formData: FormData) {
     // Prepare Update payload
     const productUpdate: any = {
       ...validatedData,
+      ...validatedOrderConfig,
       updated_at: new Date().toISOString(),
     };
 
@@ -485,13 +592,30 @@ export async function updateProduct(id: string, formData: FormData) {
       productUpdate.variants = variants;
     }
 
-    const { error: updateError } = await adminClient
+    let { error: updateError } = await adminClient
       .from("products")
       .update(productUpdate)
       .eq("id", id);
 
+    if (
+      updateError &&
+      isMissingPhase2OrderColumnError(updateError.message) &&
+      validatedOrderConfig.order_type === "buy_now" &&
+      !validatedOrderConfig.is_international_shipping_available
+    ) {
+      const legacyUpdate: any = { ...productUpdate };
+      for (const key of Object.keys(validatedOrderConfig)) {
+        delete legacyUpdate[key];
+      }
+      const retry = await adminClient
+        .from("products")
+        .update(legacyUpdate)
+        .eq("id", id);
+      updateError = retry.error;
+    }
+
     if (updateError) {
-      throw new Error(`Database error: ${updateError.message}`);
+      throw new Error(formatSchemaDependencyError(updateError.message));
     }
 
     revalidatePath("/admin/products");

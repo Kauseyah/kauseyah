@@ -64,7 +64,7 @@ const BESPOKE_PRODUCTS: BespokeProduct[] = [
     mediaSrc: "/images/Bespoke-Gifts/resor-bags.png",
     badge: "Taking Pre-Orders · Quiet Luxury",
     description:
-      "Our new collection of resor bags woven by sabai grass are getting ready for gifting. Each piece is a quiet luxury, light, earthy, and designed for slow, meaningful escapes taking pre orders 🌻",
+      "Our new collection of resort bags woven by sabai grass are getting ready for gifting. Each piece is a quiet luxury, light, earthy, and designed for slow, meaningful escapes taking pre orders 🌻",
     basePrice: 1380,
     dimensions: '16" × 9" × 6"',
     isPreorder: true,

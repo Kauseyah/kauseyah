@@ -1,30 +1,76 @@
 import { createClient } from "@supabase/supabase-js";
 import {
-  FREE_SHIPPING_THRESHOLD,
-  STANDARD_SHIPPING_FEE,
   calculateShipping,
   calculateGiftCharge,
-  DEFAULT_GIFT_CHARGE
+  DEFAULT_GIFT_CHARGE,
 } from "@/constants";
+import type { ProductOrderType, OrderShippingScope, PaymentPolicy } from "@/types";
+import {
+  ORDER_SYSTEM_POLICY_FLAGS,
+  shouldDeductReadyStock,
+  validateCartShippingEligibility,
+} from "@/lib/order-management-schemas";
 
-export async function calculateSecureOrderTotals(cartItems: any[]) {
+export interface SecureOrderTotalsOptions {
+  destinationCountry?: string;
+}
+
+function isMissingPhase2ColumnError(message?: string): boolean {
+  if (!message) return false;
+  const lower = message.toLowerCase();
+  return (
+    lower.includes("order_type") ||
+    lower.includes("is_international_shipping_available") ||
+    lower.includes("pre_order_") ||
+    lower.includes("schema cache")
+  );
+}
+
+export async function calculateSecureOrderTotals(
+  cartItems: any[],
+  options: SecureOrderTotalsOptions = {}
+) {
   const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!
   );
 
   const productIds = cartItems.map((item: any) => item.product.id);
-  const { data: dbProducts, error: dbProductsError } = await supabaseAdmin
+
+  let dbProducts: any[] | null = null;
+  let dbProductsError: any = null;
+
+  const fullQuery = await supabaseAdmin
     .from("products")
-    .select("id, name, price, stock, variants")
+    .select(
+      "id, name, price, stock, variants, status, order_type, is_international_shipping_available, pre_order_enabled, pre_order_manufacturing_days, pre_order_dispatch_days"
+    )
     .in("id", productIds);
+
+  if (fullQuery.error && isMissingPhase2ColumnError(fullQuery.error.message)) {
+    // Graceful fallback when Phase 2 migration has not yet been applied
+    const legacyQuery = await supabaseAdmin
+      .from("products")
+      .select("id, name, price, stock, variants, status")
+      .in("id", productIds);
+    dbProducts = legacyQuery.data;
+    dbProductsError = legacyQuery.error;
+  } else {
+    dbProducts = fullQuery.data;
+    dbProductsError = fullQuery.error;
+  }
 
   if (dbProductsError || !dbProducts) {
     throw new Error("Failed to verify products.");
   }
 
   let calculatedSubtotal = 0;
-  const verifiedCartItems = [];
+  const verifiedCartItems: any[] = [];
+  const shippingCheckItems: Array<{
+    productId: string;
+    productName: string;
+    isInternationalShippingAvailable: boolean;
+  }> = [];
 
   for (const item of cartItems) {
     const dbProduct = dbProducts.find((p: any) => p.id === item.product.id);
@@ -32,8 +78,35 @@ export async function calculateSecureOrderTotals(cartItems: any[]) {
       throw new Error(`Product ${item.product.name} not found.`);
     }
 
+    const rawOrderType = dbProduct.order_type;
+    const verifiedOrderType: ProductOrderType =
+      rawOrderType === "pre_order" || rawOrderType === "custom_order"
+        ? rawOrderType
+        : "buy_now";
+
+    if (verifiedOrderType === "custom_order") {
+      throw new Error(
+        `"${dbProduct.name}" is a Custom Order product and must be submitted via Request Customization & quotation approval.`
+      );
+    }
+
+    if (dbProduct.status && dbProduct.status !== "published") {
+      throw new Error(`"${dbProduct.name}" is currently unavailable for purchase.`);
+    }
+
+    if (verifiedOrderType === "pre_order" && dbProduct.pre_order_enabled === false) {
+      throw new Error(`Pre-orders for "${dbProduct.name}" are currently paused.`);
+    }
+
+    const verifiedIntlShipping = Boolean(dbProduct.is_international_shipping_available);
+    shippingCheckItems.push({
+      productId: dbProduct.id,
+      productName: dbProduct.name,
+      isInternationalShippingAvailable: verifiedIntlShipping,
+    });
+
     let itemPrice = dbProduct.price;
-    let verifiedVariant: any = {}; // We will only populate this with SAFE, database-verified data
+    let verifiedVariant: any = {};
     let availableStock = dbProduct.stock ?? 0;
 
     // Check if the specific variant exists in the database
@@ -43,7 +116,7 @@ export async function calculateSecureOrderTotals(cartItems: any[]) {
         const matchSize = item.variant?.size ? v.size === item.variant.size : true;
         return matchColor && matchSize;
       });
-      
+
       if (dbVariant) {
         if (dbVariant.price !== undefined) {
           itemPrice = dbVariant.price;
@@ -51,27 +124,28 @@ export async function calculateSecureOrderTotals(cartItems: any[]) {
         if (typeof dbVariant.stock === "number") {
           availableStock = dbVariant.stock;
         }
-        // ONLY copy fields that actually exist on the database variant
         verifiedVariant = {
           color: dbVariant.color,
           colorHex: dbVariant.colorHex,
-          size: dbVariant.size
+          size: dbVariant.size,
         };
       } else if (item.variant?.color || item.variant?.size) {
-        // The user tried to send a color or size that does not exist in the database!
-        throw new Error(`Invalid variant selected for product ${dbProduct.name}. Please remove it from your cart and try again.`);
+        throw new Error(
+          `Invalid variant selected for product ${dbProduct.name}. Please remove it from your cart and try again.`
+        );
       }
     } else if (item.variant?.color || item.variant?.size) {
-       // The product has no variants in the DB, but the user tried to send fake ones
-       throw new Error(`Variants are not available for product ${dbProduct.name}.`);
+      throw new Error(`Variants are not available for product ${dbProduct.name}.`);
     }
 
-    // Validate that requested quantity does not exceed available stock
-    if (typeof availableStock === "number" && availableStock < item.quantity) {
-      const variantDesc = [item.variant?.size, item.variant?.color].filter(Boolean).join(" / ");
-      throw new Error(
-        `Insufficient stock for "${dbProduct.name}${variantDesc ? ` (${variantDesc})` : ''}". Available: ${availableStock}, Requested: ${item.quantity}.`
-      );
+    // Only Buy Now items validate and deduct ready-to-ship stock
+    if (shouldDeductReadyStock(verifiedOrderType)) {
+      if (typeof availableStock === "number" && availableStock < item.quantity) {
+        const variantDesc = [item.variant?.size, item.variant?.color].filter(Boolean).join(" / ");
+        throw new Error(
+          `Insufficient stock for "${dbProduct.name}${variantDesc ? ` (${variantDesc})` : ""}". Available: ${availableStock}, Requested: ${item.quantity}.`
+        );
+      }
     }
 
     calculatedSubtotal += itemPrice * item.quantity;
@@ -79,9 +153,10 @@ export async function calculateSecureOrderTotals(cartItems: any[]) {
     // Securely sanitize and verify gift details
     const isGift = Boolean(item.giftDetails?.isGift);
     const packaging = isGift ? Boolean(item.giftDetails?.packaging) : false;
-    const message = isGift && typeof item.giftDetails?.message === "string"
-      ? item.giftDetails.message.trim().substring(0, 250)
-      : undefined;
+    const message =
+      isGift && typeof item.giftDetails?.message === "string"
+        ? item.giftDetails.message.trim().substring(0, 250)
+        : undefined;
 
     const verifiedGiftDetails = isGift
       ? {
@@ -91,18 +166,66 @@ export async function calculateSecureOrderTotals(cartItems: any[]) {
           charge: packaging ? DEFAULT_GIFT_CHARGE : 0,
         }
       : undefined;
-    
-    // Completely overwrite the user's potentially untrusted variant/gift objects with our verified ones
+
     verifiedCartItems.push({
       ...item,
       variant: verifiedVariant,
       verifiedPrice: itemPrice,
+      verifiedOrderType,
+      verifiedIsInternationalShippingAvailable: verifiedIntlShipping,
+      manufacturingDaysSnapshot:
+        verifiedOrderType === "pre_order" &&
+        typeof dbProduct.pre_order_manufacturing_days === "number"
+          ? dbProduct.pre_order_manufacturing_days
+          : null,
+      dispatchDaysSnapshot:
+        verifiedOrderType === "pre_order" &&
+        typeof dbProduct.pre_order_dispatch_days === "number"
+          ? dbProduct.pre_order_dispatch_days
+          : null,
       giftDetails: verifiedGiftDetails,
     });
   }
 
-  const calculatedShipping = calculateShipping(calculatedSubtotal, cartItems.length);
-  const calculatedGiftCharge = calculateGiftCharge(verifiedCartItems);
+  // Validate per-item International Shipping eligibility server-side
+  const destinationCountry = (options.destinationCountry || "IN").trim().toUpperCase();
+  const shippingEligibility = validateCartShippingEligibility(
+    shippingCheckItems,
+    destinationCountry
+  );
+  if (!shippingEligibility.eligible) {
+    const names = shippingEligibility.incompatibleItems.map((i) => i.productName).join(", ");
+    throw new Error(
+      names
+        ? `${shippingEligibility.blockedReason} Incompatible items: ${names}`
+        : shippingEligibility.blockedReason || "Shipping destination is not eligible."
+    );
+  }
+
+  // Derive parent order type
+  const hasBuyNow = verifiedCartItems.some((i) => i.verifiedOrderType === "buy_now");
+  const hasPreOrder = verifiedCartItems.some((i) => i.verifiedOrderType === "pre_order");
+  const orderType: "buy_now" | "pre_order" | "mixed" =
+    hasBuyNow && hasPreOrder ? "mixed" : hasPreOrder ? "pre_order" : "buy_now";
+
+  // Enforce Pre-Order payment policy gate until explicitly approved
+  if (hasPreOrder && ORDER_SYSTEM_POLICY_FLAGS.preOrderPaymentPolicy === "unapproved") {
+    throw new Error(
+      "Pre-Order checkout payment policy is pending final client approval. Please remove Pre-Order items or await policy activation."
+    );
+  }
+
+  const shippingScope: OrderShippingScope = shippingEligibility.isInternational
+    ? "international"
+    : "domestic";
+  const paymentPolicy: PaymentPolicy =
+    hasPreOrder && ORDER_SYSTEM_POLICY_FLAGS.preOrderPaymentPolicy !== "unapproved"
+      ? ORDER_SYSTEM_POLICY_FLAGS.preOrderPaymentPolicy
+      : "full_upfront";
+
+  // Gift packaging charges are NOT included in shipping threshold subtotal
+  const calculatedShipping = calculateShipping(calculatedSubtotal, verifiedCartItems.length);
+  const calculatedGiftCharge = calculateGiftCharge(verifiedCartItems, DEFAULT_GIFT_CHARGE);
   const calculatedTotal = calculatedSubtotal + calculatedShipping + calculatedGiftCharge;
 
   return {
@@ -110,6 +233,10 @@ export async function calculateSecureOrderTotals(cartItems: any[]) {
     calculatedShipping,
     calculatedGiftCharge,
     calculatedTotal,
-    verifiedCartItems
+    verifiedCartItems,
+    orderType,
+    shippingScope,
+    destinationCountry,
+    paymentPolicy,
   };
 }

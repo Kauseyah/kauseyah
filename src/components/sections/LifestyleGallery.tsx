@@ -12,17 +12,17 @@ const DEFAULT_LIFESTYLE_CARDS: LifestyleCardItem[] = [
     gridSpan: "lg:col-span-7 h-[420px] sm:h-[480px] lg:h-[500px]",
     imagePosition: "center 20%",
   },
-  {
-    id: "conscious-gifting",
-    tag: "Conscious Gifting",
-    title: "Thoughtful Keepsakes & Hampers",
-    description:
-      "Putting together these lovely hampers, wrapped in fabric and filled with little pieces of craft, culture and stories. A thoughtful way to gift something that feels personal, beautiful and rooted in India.",
-    image: "/images/pack-pooja.png",
-    href: "/collections/gift-hampers",
-    gridSpan: "lg:col-span-5 h-[420px] sm:h-[480px] lg:h-[500px]",
-    imagePosition: "center 25%",
-  },
+  // {
+  //   id: "conscious-gifting",
+  //   tag: "Conscious Gifting",
+  //   title: "Thoughtful Keepsakes & Hampers",
+  //   description:
+  //     "Putting together these lovely hampers, wrapped in fabric and filled with little pieces of craft, culture and stories. A thoughtful way to gift something that feels personal, beautiful and rooted in India.",
+  //   image: "/images/pack-pooja.png",
+  //   href: "/collections/gift-hampers",
+  //   gridSpan: "lg:col-span-5 h-[420px] sm:h-[480px] lg:h-[500px]",
+  //   imagePosition: "center 25%",
+  // },
   {
     id: "cotton-kurtis",
     tag: "Handspun Cotton",

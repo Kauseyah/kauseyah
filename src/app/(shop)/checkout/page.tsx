@@ -5,12 +5,16 @@ import Link from "next/link";
 import Image from "next/image";
 import { useCart } from "@/store/CartContext";
 import { formatPrice } from "@/utils";
-import { Check, ArrowRight, ShoppingBag, MapPin, CreditCard, ShieldCheck, Loader2 } from "lucide-react";
+import { Check, ArrowRight, ShoppingBag, MapPin, CreditCard, ShieldCheck, Loader2, AlertTriangle, Clock, Globe } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Script from "next/script";
 import toast from "react-hot-toast";
 import { createOrder } from "@/app/actions/checkout";
 import { logFailedPayment } from "@/app/actions/payment-log";
+import {
+  ORDER_SYSTEM_POLICY_FLAGS,
+  validateCartShippingEligibility,
+} from "@/lib/order-management-schemas";
 
 export default function CheckoutPage() {
   const { cart, clearCart, itemCount } = useCart();
@@ -26,7 +30,22 @@ export default function CheckoutPage() {
   const [address, setAddress] = useState("");
   const [city, setCity] = useState("");
   const [pincode, setPincode] = useState("");
+  const [destinationCountry, setDestinationCountry] = useState("IN");
   const [paymentMethod, setPaymentMethod] = useState("online");
+
+  const shippingCheck = validateCartShippingEligibility(
+    cart.items.map((i) => ({
+      productId: i.product.id,
+      productName: i.product.name,
+      isInternationalShippingAvailable: Boolean(i.product.isInternationalShippingAvailable),
+    })),
+    destinationCountry
+  );
+
+  const hasPreOrderItems = cart.items.some((i) => i.product.orderType === "pre_order");
+  const isPreOrderPaymentBlocked =
+    hasPreOrderItems && ORDER_SYSTEM_POLICY_FLAGS.preOrderPaymentPolicy === "unapproved";
+  const isCheckoutBlocked = !shippingCheck.eligible || isPreOrderPaymentBlocked;
   useEffect(() => {
     if (orderPlaced) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -36,13 +55,21 @@ export default function CheckoutPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isProcessing) return;
+    if (isCheckoutBlocked) {
+      toast.error(
+        !shippingCheck.eligible
+          ? shippingCheck.blockedReason || "Selected destination is unavailable for one or more items."
+          : "Pre-Order payment policy is pending client approval."
+      );
+      return;
+    }
     if (!name || !email || !phone || !address || !city || !pincode) return;
 
     setIsProcessing(true);
 
     try {
       if (paymentMethod === "cod") {
-        const randomId = "KAS-" + Math.floor(100000 + Math.random() * 900000);
+        const randomId = "KAS-" + crypto.randomUUID().slice(0, 6).toUpperCase();
         
         const orderData = {
           id: randomId,
@@ -51,6 +78,7 @@ export default function CheckoutPage() {
           shipping_address: address,
           city,
           pincode,
+          destination_country: destinationCountry,
           shipping_phone: phone,
           subtotal: cart.subtotal,
           shipping_charge: cart.shipping,
@@ -75,7 +103,7 @@ export default function CheckoutPage() {
         const res = await fetch("/api/razorpay/order", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ cartItems: cart.items }),
+          body: JSON.stringify({ cartItems: cart.items, destinationCountry }),
         });
 
         const order = await res.json();
@@ -124,6 +152,7 @@ export default function CheckoutPage() {
                 shipping_address: address,
                 city,
                 pincode,
+                destination_country: destinationCountry,
                 shipping_phone: phone,
                 subtotal: cart.subtotal,
                 shipping_charge: cart.shipping,
@@ -349,7 +378,7 @@ export default function CheckoutPage() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="block font-bold uppercase tracking-wider text-[10px] text-stone-500">Pincode</label>
+                <label className="block font-bold uppercase tracking-wider text-[10px] text-stone-500">Pincode / Postal Code</label>
                 <input
                   type="text"
                   required
@@ -359,7 +388,54 @@ export default function CheckoutPage() {
                   className="w-full bg-stone-50 border border-stone-300 focus:border-[#FF6B00] px-4 py-3 rounded-xl text-stone-900 text-sm outline-none transition-all placeholder-stone-400 font-medium"
                 />
               </div>
+
+              <div className="space-y-1.5 md:col-span-2">
+                <label className="block font-bold uppercase tracking-wider text-[10px] text-stone-500 flex items-center gap-1.5">
+                  <Globe size={12} className="text-[#FF6B00]" />
+                  Destination Country
+                </label>
+                <select
+                  value={destinationCountry}
+                  onChange={(e) => setDestinationCountry(e.target.value)}
+                  className="w-full bg-stone-50 border border-stone-300 focus:border-[#FF6B00] px-4 py-3 rounded-xl text-stone-900 text-sm outline-none transition-all font-medium"
+                >
+                  <option value="IN">India (Domestic Shipping)</option>
+                  <option value="US">United States (International)</option>
+                  <option value="GB">United Kingdom (International)</option>
+                  <option value="AE">United Arab Emirates (International)</option>
+                  <option value="SG">Singapore (International)</option>
+                  <option value="AU">Australia (International)</option>
+                </select>
+              </div>
             </div>
+
+            {!shippingCheck.eligible && (
+              <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs space-y-1.5">
+                <div className="font-bold flex items-center gap-1.5 text-rose-800">
+                  <AlertTriangle size={15} />
+                  <span>International Shipping Unavailable</span>
+                </div>
+                <p>{shippingCheck.blockedReason}</p>
+                {shippingCheck.incompatibleItems.length > 0 && (
+                  <p className="font-semibold">
+                    Incompatible item(s):{" "}
+                    {shippingCheck.incompatibleItems.map((i) => i.productName).join(", ")}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {isPreOrderPaymentBlocked && (
+              <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-xs space-y-1">
+                <div className="font-bold flex items-center gap-1.5 text-amber-900">
+                  <Clock size={15} />
+                  <span>Pre-Order Payment Policy Pending Approval</span>
+                </div>
+                <p>
+                  Your cart contains Pre-Order item(s). Online checkout for Pre-Orders will be enabled once the final Pre-Order payment policy is approved.
+                </p>
+              </div>
+            )}
 
             {/* Payment Method section */}
             <div className="pt-6 border-t border-stone-100 space-y-4">
@@ -427,6 +503,13 @@ export default function CheckoutPage() {
                     </div>
                     <div className="flex-1 font-sans text-base">
                       <h4 className="font-semibold text-stone-900 line-clamp-2">{item.product.name}</h4>
+                      <span className={`inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
+                        item.product.orderType === "pre_order"
+                          ? "bg-amber-50 text-amber-800 border border-amber-200"
+                          : "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                      }`}>
+                        {item.product.orderType === "pre_order" ? "Pre-Order" : "Buy Now"}
+                      </span>
                       <p className="text-stone-600 text-sm mt-1">Qty: {item.quantity}</p>
                       {item.variant.color && <p className="text-stone-600 text-sm">Color: {item.variant.color}</p>}
                       {item.giftDetails?.isGift && (
@@ -470,8 +553,8 @@ export default function CheckoutPage() {
 
             <button
               type="submit"
-              disabled={isProcessing}
-              className="w-full bg-[#111111] hover:bg-[#FF6B00] text-white py-3.5 rounded-xl font-bold uppercase tracking-widest text-xs transition-colors cursor-pointer flex items-center justify-center gap-2 disabled:opacity-70"
+              disabled={isProcessing || isCheckoutBlocked}
+              className="w-full bg-[#111111] hover:bg-[#FF6B00] text-white py-3.5 rounded-xl font-bold uppercase tracking-widest text-xs transition-colors cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isProcessing ? (
                 <Loader2 size={14} className="animate-spin" />

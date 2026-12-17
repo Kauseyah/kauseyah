@@ -61,7 +61,7 @@ const DEFAULT_AWARD: NationalRecognitionAward = {
   initiative: "National Traders & Artisans Convention (Naari Vandan)",
   venue: "Bharat Mandapam",
   location: "Pragati Maidan, New Delhi",
-  date: "August 2023",
+  date: "August 2026",
   presentedBy: {
     name: "Smt. Smriti Zubin Irani",
     designation: "Union Cabinet Minister & Senior National Leader",

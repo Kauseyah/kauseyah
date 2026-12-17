@@ -4,7 +4,7 @@ import { calculateSecureOrderTotals } from "@/utils/order-utils";
 
 export async function POST(req: Request) {
   try {
-    const { cartItems } = await req.json();
+    const { cartItems, destinationCountry } = await req.json();
 
     if (!cartItems || !Array.isArray(cartItems) || cartItems.length === 0) {
       return NextResponse.json({ error: "Invalid cart items" }, { status: 400 });
@@ -12,7 +12,9 @@ export async function POST(req: Request) {
 
     let calculatedTotal = 0;
     try {
-      const totals = await calculateSecureOrderTotals(cartItems);
+      const totals = await calculateSecureOrderTotals(cartItems, {
+        destinationCountry: typeof destinationCountry === "string" ? destinationCountry : "IN",
+      });
       calculatedTotal = totals.calculatedTotal;
     } catch (error: any) {
       return NextResponse.json({ error: error.message }, { status: 400 });

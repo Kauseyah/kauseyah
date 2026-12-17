@@ -1,5 +1,7 @@
 import { createClient as createAdminClient } from "@supabase/supabase-js";
 import SettingsForm from "./SettingsForm";
+import NotificationSettingsPanel from "@/components/admin/NotificationSettingsPanel";
+import { getNotificationSystemStatus } from "@/lib/notifications";
 
 export default async function AdminSettings() {
   const supabase = createAdminClient(
@@ -7,12 +9,11 @@ export default async function AdminSettings() {
     process.env.SUPABASE_SERVICE_ROLE_KEY!
   );
   
-  // Fetch the single settings row
-  const { data: settings } = await supabase
-    .from('store_settings')
-    .select('*')
-    .limit(1)
-    .single();
+  // Fetch the single settings row & notification channel status
+  const [{ data: settings }, notificationStatus] = await Promise.all([
+    supabase.from('store_settings').select('*').limit(1).single(),
+    getNotificationSystemStatus(),
+  ]);
 
   return (
     <div className="space-y-6 max-w-5xl">
@@ -24,6 +25,7 @@ export default async function AdminSettings() {
       </div>
 
       <SettingsForm initialSettings={settings} />
+      <NotificationSettingsPanel status={notificationStatus} />
     </div>
   );
 }
