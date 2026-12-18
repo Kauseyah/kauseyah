@@ -2,6 +2,7 @@ import { createClient } from "@/utils/supabase/server";
 import { createCategory } from "@/app/actions/categories";
 import { Plus } from "lucide-react";
 import DeleteCategoryButton from "./DeleteCategoryButton";
+import EditCategoryButton from "./EditCategoryButton";
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -82,7 +83,8 @@ export default async function Categories() {
                             {category.slug}
                           </span>
                         </td>
-                        <td className="px-6 py-4 flex justify-end gap-3">
+                        <td className="px-6 py-4 flex justify-end gap-2">
+                          <EditCategoryButton category={category} />
                           <DeleteCategoryButton categoryId={category.id} />
                         </td>
                       </tr>

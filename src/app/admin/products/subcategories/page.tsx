@@ -2,6 +2,7 @@ import { createClient } from "@/utils/supabase/server";
 import { createSubcategory } from "@/app/actions/subcategories";
 import { Plus } from "lucide-react";
 import DeleteSubcategoryButton from "./DeleteSubcategoryButton";
+import EditSubcategoryButton from "./EditSubcategoryButton";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
@@ -108,7 +109,11 @@ export default async function Subcategories() {
                             {subcategory.slug}
                           </span>
                         </td>
-                        <td className="px-6 py-4 flex justify-end gap-3">
+                        <td className="px-6 py-4 flex justify-end gap-2">
+                          <EditSubcategoryButton
+                            subcategory={subcategory}
+                            categories={categories}
+                          />
                           <DeleteSubcategoryButton subcategoryId={subcategory.id} />
                         </td>
                       </tr>

@@ -80,3 +80,57 @@ export async function deleteCategory(id: string) {
     return { error: error.message };
   }
 }
+
+export async function updateCategory(
+  id: string,
+  payload: { name: string; slug?: string }
+) {
+  const name = (payload.name || "").trim();
+  let slug = (payload.slug || "").trim();
+
+  if (!id) {
+    return { error: "Category ID is required" };
+  }
+
+  if (!name) {
+    return { error: "Name is required" };
+  }
+
+  if (!slug) {
+    slug = name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)+/g, "");
+  } else {
+    slug = slug
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)+/g, "");
+  }
+
+  if (!slug) {
+    return { error: "Valid slug could not be generated" };
+  }
+
+  try {
+    const adminClient = await getAdminClient();
+
+    const { error } = await adminClient
+      .from("categories")
+      .update({ name, slug })
+      .eq("id", id);
+
+    if (error) {
+      return { error: error.message };
+    }
+
+    revalidatePath("/admin/products/categories");
+    revalidatePath("/admin/products/subcategories");
+    revalidatePath("/admin/products/new");
+    revalidatePath("/admin/products");
+    revalidatePath("/collections");
+    return { success: true };
+  } catch (error: any) {
+    return { error: error.message };
+  }
+}
