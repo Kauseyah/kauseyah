@@ -205,7 +205,7 @@ export default function ProductDetailPageClient({ product }: ProductDetailPageCl
                   src={product.images[activeImageIdx]?.url || product.images[0].url}
                   alt={product.images[activeImageIdx]?.alt || product.name}
                   fill
-                  className="object-cover"
+                  className="object-contain p-1"
                   sizes="(max-width: 1024px) 100vw, 600px"
                   priority
                 />

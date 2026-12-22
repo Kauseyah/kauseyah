@@ -167,12 +167,12 @@ export default function ProductDetailDrawer({ product, onClose }: ProductDetailD
           
           {/* Gallery */}
           <div className="space-y-3">
-            <div className="relative aspect-[3/2] bg-stone-50 overflow-hidden rounded-2xl border border-stone-100">
+            <div className="relative aspect-[4/5] max-h-[480px] w-full bg-stone-50 overflow-hidden rounded-2xl border border-stone-100">
               <Image
                 src={product.images[activeImageIdx]?.url || product.images[0].url}
                 alt={product.images[activeImageIdx]?.alt || product.name}
                 fill
-                className="object-cover"
+                className="object-contain p-1"
                 sizes="550px"
               />
             </div>
@@ -182,7 +182,7 @@ export default function ProductDetailDrawer({ product, onClose }: ProductDetailD
                   <button
                     key={idx}
                     onClick={() => setActiveImageIdx(idx)}
-                    className={`relative w-16 aspect-[3/2] rounded-md overflow-hidden border bg-stone-50 shrink-0 cursor-pointer ${
+                    className={`relative w-16 aspect-[4/5] rounded-md overflow-hidden border bg-stone-50 shrink-0 cursor-pointer ${
                       activeImageIdx === idx ? "border-[#FF6B00] ring-1 ring-[#FF6B00]/35" : "border-stone-200"
                     }`}
                   >
@@ -190,7 +190,7 @@ export default function ProductDetailDrawer({ product, onClose }: ProductDetailD
                       src={img.url}
                       alt={img.alt}
                       fill
-                      className="object-cover"
+                      className="object-contain"
                       sizes="64px"
                     />
                   </button>
