@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { COLLECTIONS } from "@/data";
 import CollectionDetailPageClient from "@/components/pages/CollectionDetailPageClient";
+import SareesEditorialGuide from "@/components/sections/SareesEditorialGuide";
 import type { Product } from "@/types";
 import { createClient } from "@/utils/supabase/server";
 import { mapSupabaseProductToFrontend } from "@/utils/supabase/mapper";
@@ -82,6 +83,22 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     .single();
 
   if (category) {
+    if (slug.toLowerCase() === "sarees") {
+      return {
+        title: "Handloom Silk Sarees – Explore Traditional Elegance",
+        description:
+          "Beautiful Handloom Silk Sarees with traditional designs, rich colours and excellent craftsmanship. The perfect saree for any occasion.",
+        keywords: [
+          "Handloom Silk Sarees",
+          category.name,
+          "Traditional Indian Sarees",
+          "Kosa Silk",
+          "Bhagalpuri Silk",
+          "Kauseyah",
+        ],
+        alternates: { canonical: `/collections/${slug}` },
+      };
+    }
     return {
       title: `${category.name} - Kauseyah Handlooms`,
       description: category.description ? `${category.description} Delivering authentic handlooms across India including Mumbai, Delhi, and Bangalore.` : undefined,
@@ -98,6 +115,22 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     .single();
 
   if (subcategory) {
+    if (slug.toLowerCase() === "sarees") {
+      return {
+        title: "Handloom Silk Sarees – Explore Traditional Elegance",
+        description:
+          "Beautiful Handloom Silk Sarees with traditional designs, rich colours and excellent craftsmanship. The perfect saree for any occasion.",
+        keywords: [
+          "Handloom Silk Sarees",
+          subcategory.name,
+          "Traditional Indian Sarees",
+          "Kosa Silk",
+          "Bhagalpuri Silk",
+          "Kauseyah",
+        ],
+        alternates: { canonical: `/collections/${slug}` },
+      };
+    }
     return {
       title: `${subcategory.name} - Kauseyah Handlooms`,
       description: `Buy ${subcategory.name} online. Handcrafted and delivered to Delhi, Mumbai, Pune, Bangalore and across India.`,
@@ -184,13 +217,20 @@ export default async function CollectionDetailPage({ params, searchParams }: Pro
     const { data: sbProducts } = await query;
     const products = (sbProducts || []).map(mapSupabaseProductToFrontend);
 
-    const displayTitle = subcategoryQuery || category.name;
+    const isSareesPage = slug.toLowerCase() === "sarees" && !subcategoryQuery;
+    const displayTitle = isSareesPage
+      ? "Handloom Silk Sarees—Discover the Beauty of Traditional Weaving"
+      : subcategoryQuery || category.name;
+    const displayDescription = isSareesPage
+      ? "Beautiful Handloom Silk Sarees with traditional designs, rich colours and excellent craftsmanship. The perfect saree for any occasion."
+      : category.description || "";
 
     return (
       <CollectionDetailPageClient
         title={displayTitle}
-        description={category.description || ""}
+        description={displayDescription}
         products={products}
+        editorialContent={isSareesPage ? <SareesEditorialGuide /> : undefined}
       />
     );
   }
@@ -222,11 +262,22 @@ export default async function CollectionDetailPage({ params, searchParams }: Pro
     const { data: sbProducts } = await query;
     const products = (sbProducts || []).map(mapSupabaseProductToFrontend);
 
+    const isSareesPage = slug.toLowerCase() === "sarees";
+
     return (
       <CollectionDetailPageClient
-        title={subcategory.name}
-        description={description}
+        title={
+          isSareesPage
+            ? "Handloom Silk Sarees—Discover the Beauty of Traditional Weaving"
+            : subcategory.name
+        }
+        description={
+          isSareesPage
+            ? "Beautiful Handloom Silk Sarees with traditional designs, rich colours and excellent craftsmanship. The perfect saree for any occasion."
+            : description
+        }
         products={products}
+        editorialContent={isSareesPage ? <SareesEditorialGuide /> : undefined}
       />
     );
   }

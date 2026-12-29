@@ -14,12 +14,14 @@ interface CollectionDetailPageClientProps {
   title: string;
   description: string;
   products: any[];
+  editorialContent?: React.ReactNode;
 }
 
 export default function CollectionDetailPageClient({
   title,
   description,
   products,
+  editorialContent,
 }: CollectionDetailPageClientProps) {
   const { addItem } = useCart();
   const [addedProductId, setAddedProductId] = useState<string | null>(null);
@@ -56,7 +58,7 @@ export default function CollectionDetailPageClient({
       </section>
 
       {/* ── Products Grid ── */}
-      <section className="bg-[#FFF8F3] py-16 lg:py-24">
+      <section id="collection-products" className="bg-[#FFF8F3] py-16 lg:py-24">
         <div className="max-w-[1500px] mx-auto px-4 sm:px-6 md:px-10 lg:px-16">
           {products.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
@@ -188,6 +190,9 @@ export default function CollectionDetailPageClient({
           )}
         </div>
       </section>
+
+      {/* Editorial / SEO Content (when provided for specific collections) */}
+      {editorialContent}
 
       {/* Product details sidebar drawer */}
       <AnimatePresence>
