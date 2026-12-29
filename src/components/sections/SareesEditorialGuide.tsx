@@ -155,6 +155,18 @@ const FAQS = [
   },
 ];
 
+export function SareesIntroBanner() {
+  return (
+    <section className="bg-[#FFF8F3] pt-12 lg:pt-16 pb-2">
+      <div className="max-w-[1500px] mx-auto px-4 sm:px-6 md:px-10 lg:px-16">
+        <h2 className="font-display text-2xl md:text-3xl lg:text-4xl text-[#111111] tracking-tight text-center">
+          Bring Home the Beauty of Traditional Indian Weaving
+        </h2>
+      </div>
+    </section>
+  );
+}
+
 export default function SareesEditorialGuide() {
   const faqJsonLd = {
     "@context": "https://schema.org",
@@ -177,11 +189,8 @@ export default function SareesEditorialGuide() {
       />
 
       <div className="max-w-[1040px] mx-auto px-4 sm:px-8 lg:px-12 space-y-14 font-body text-stone-700 leading-relaxed">
-        {/* Section 1 */}
+        {/* Intro Paragraphs */}
         <div className="space-y-4">
-          <h2 className="font-display text-2xl md:text-3xl text-[#111111] tracking-tight">
-            Bring Home the Beauty of Traditional Indian Weaving
-          </h2>
           <p className="text-base leading-relaxed">
             Indian handloom weaving is a beautiful blend of culture, tradition and craftsmanship. The handloom silk sarees are particularly renowned for their beauty, the intricacy of the patterns and their sheer timeless appeal. They are the product of the hard work of the weavers who use traditional techniques to produce the designs.
           </p>

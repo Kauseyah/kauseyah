@@ -14,6 +14,7 @@ interface CollectionDetailPageClientProps {
   title: string;
   description: string;
   products: any[];
+  introContent?: React.ReactNode;
   editorialContent?: React.ReactNode;
 }
 
@@ -21,6 +22,7 @@ export default function CollectionDetailPageClient({
   title,
   description,
   products,
+  introContent,
   editorialContent,
 }: CollectionDetailPageClientProps) {
   const { addItem } = useCart();
@@ -56,6 +58,9 @@ export default function CollectionDetailPageClient({
           </div>
         </div>
       </section>
+
+      {/* Optional Intro Content before products */}
+      {introContent}
 
       {/* ── Products Grid ── */}
       <section id="collection-products" className="bg-[#FFF8F3] py-16 lg:py-24">

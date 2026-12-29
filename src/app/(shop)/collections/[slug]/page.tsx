@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { COLLECTIONS } from "@/data";
 import CollectionDetailPageClient from "@/components/pages/CollectionDetailPageClient";
-import SareesEditorialGuide from "@/components/sections/SareesEditorialGuide";
+import SareesEditorialGuide, { SareesIntroBanner } from "@/components/sections/SareesEditorialGuide";
 import type { Product } from "@/types";
 import { createClient } from "@/utils/supabase/server";
 import { mapSupabaseProductToFrontend } from "@/utils/supabase/mapper";
@@ -230,6 +230,7 @@ export default async function CollectionDetailPage({ params, searchParams }: Pro
         title={displayTitle}
         description={displayDescription}
         products={products}
+        introContent={isSareesPage ? <SareesIntroBanner /> : undefined}
         editorialContent={isSareesPage ? <SareesEditorialGuide /> : undefined}
       />
     );
@@ -277,6 +278,7 @@ export default async function CollectionDetailPage({ params, searchParams }: Pro
             : description
         }
         products={products}
+        introContent={isSareesPage ? <SareesIntroBanner /> : undefined}
         editorialContent={isSareesPage ? <SareesEditorialGuide /> : undefined}
       />
     );
